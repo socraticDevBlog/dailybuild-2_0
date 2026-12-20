@@ -127,9 +127,12 @@ No changes to `main.js` or any view are needed. The same steps apply for the UK 
 The repo-root `netlify.toml` removes dev-only files during the Netlify build
 (`fairweather/tests/`, `fairweather/tools/`, `fairweather/package.json`,
 `FAIRWEATHER_KNOWLEDGE_BASE.md`, root `package.json`/`package-lock.json` —
-~330 KB) so they never ship with the site. It deliberately does not set a
-publish directory — the dashboard setting (repo root) stays in effect.
-After pushing, verify the app still loads and `/fairweather/tests/` 404s.
+~330 KB) so they never ship with the site. It also sets `publish = "."`
+(repo root), overriding the dashboard's `public` setting — `public/` is
+gitignored and never exists in the build clone, which caused
+"Deploy directory 'public' does not exist" failures.
+After pushing, verify the site loads at its usual URLs, the app works at
+`/fairweather/`, and `/fairweather/tests/` 404s.
 
 ## Security & privacy notes
 

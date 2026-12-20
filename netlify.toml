@@ -4,9 +4,11 @@
 # below deletes them from the fresh build clone before Netlify publishes,
 # so they never ship — the repo itself is untouched.
 #
-# The publish directory is intentionally NOT set in this file: it remains
-# whatever is configured in the Netlify dashboard (repo root today).
-# Only [build] command is overridden; all other dashboard settings apply.
+# publish = "." (repo root) overrides the dashboard's "public" setting.
+# Rationale: public/ is gitignored and has never been tracked in git, so it
+# does not exist in Netlify's build clone and every deploy failed with
+# "Deploy directory 'public' does not exist". The repo root is the complete
+# tracked static site (index.html, css/, js/, fairweather/, ...).
 # `rm -rf` succeeds silently on missing paths, so branches without these
 # files (e.g. master) deploy unchanged.
 #
@@ -20,8 +22,9 @@
 # Kept deployed: index.html, fairweather.html (standalone bundle), js/, css/,
 # vendor/, README.md, LICENSE (MIT notice must ship with the code).
 #
-# After pushing, verify: the app still loads, and /fairweather/tests/
-# returns 404 on the deployed site.
+# After pushing, verify: the site loads at its usual URLs, the app works at
+# /fairweather/, and /fairweather/tests/ returns 404.
 
 [build]
   command = "rm -rf fairweather/tests fairweather/tools fairweather/package.json fairweather/FAIRWEATHER_KNOWLEDGE_BASE.md package.json package-lock.json"
+  publish = "."
