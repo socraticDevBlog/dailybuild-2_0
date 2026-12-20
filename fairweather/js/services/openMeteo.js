@@ -10,6 +10,9 @@ import { isValidCoordinates } from '../core/geo.js';
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
+const FLOOD_URL = 'https://flood-api.open-meteo.com/v1/flood';
 
 export function makeLocationId(name, lat, lon) {
   return `${name.toLowerCase().trim().replace(/\s+/g, '_')}_${lat.toFixed(3)}_${lon.toFixed(3)}`;
@@ -133,4 +136,83 @@ export function parseForecast(data, location) {
     });
   }
   return snapshot;
+}
+
+// ---------- Extras: air quality, marine, flood (same keyless+CORS pattern) ----------
+
+/** Current air quality (CAMS). Returns { observedAt, pm25, pm10, europeanAqi, usAqi }. */
+export async function fetchAirQuality(location, signal) {
+  const url = new URL(AIR_QUALITY_URL);
+  url.search = new URLSearchParams({
+    latitude: location.latitude.toFixed(5),
+    longitude: location.longitude.toFixed(5),
+    current: 'pm2_5,pm10,european_aqi,us_aqi',
+    timezone: 'auto',
+  });
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Air quality fetch failed: HTTP ${res.status}`);
+  return parseAirQuality(await res.json());
+}
+
+export function parseAirQuality(data) {
+  const cur = data.current;
+  if (!cur) throw new Error('Could not parse air quality response.');
+  return {
+    observedAt: cur.time ?? '',
+    pm25: cur.pm2_5 ?? null,
+    pm10: cur.pm10 ?? null,
+    europeanAqi: cur.european_aqi ?? null,
+    usAqi: cur.us_aqi ?? null,
+  };
+}
+
+/** Current marine conditions. Returns { observedAt, waveHeightM, wavePeriodS, swellHeightM }. */
+export async function fetchMarine(location, signal) {
+  const url = new URL(MARINE_URL);
+  url.search = new URLSearchParams({
+    latitude: location.latitude.toFixed(5),
+    longitude: location.longitude.toFixed(5),
+    current: 'wave_height,wave_period,swell_wave_height',
+    timezone: 'auto',
+  });
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Marine fetch failed: HTTP ${res.status}`);
+  return parseMarine(await res.json());
+}
+
+export function parseMarine(data) {
+  const cur = data.current;
+  if (!cur) throw new Error('Could not parse marine response.');
+  return {
+    observedAt: cur.time ?? '',
+    waveHeightM: cur.wave_height ?? null,
+    wavePeriodS: cur.wave_period ?? null,
+    swellHeightM: cur.swell_wave_height ?? null,
+  };
+}
+
+/** 7-day river discharge (GloFAS). Returns { days: [{ date, discharge, mean }] }. */
+export async function fetchFlood(location, signal) {
+  const url = new URL(FLOOD_URL);
+  url.search = new URLSearchParams({
+    latitude: location.latitude.toFixed(5),
+    longitude: location.longitude.toFixed(5),
+    daily: 'river_discharge,river_discharge_mean',
+    forecast_days: '7',
+    timezone: 'auto',
+  });
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Flood fetch failed: HTTP ${res.status}`);
+  return parseFlood(await res.json());
+}
+
+export function parseFlood(data) {
+  const d = data.daily;
+  if (!d || !Array.isArray(d.time)) throw new Error('Could not parse flood response.');
+  const days = d.time.map((date, i) => ({
+    date,
+    discharge: d.river_discharge?.[i] ?? null,
+    mean: d.river_discharge_mean?.[i] ?? null,
+  }));
+  return { days };
 }

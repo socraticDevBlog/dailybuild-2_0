@@ -30,6 +30,7 @@
   <nav class="tabs">
     <button data-tab="overview" class="active">Overview</button>
     <button data-tab="forecast">Forecast</button>
+    <button data-tab="extras">Extras</button>
     <button data-tab="map">Map</button>
     <button data-tab="alerts">Alerts <span id="alerts-count" class="badge" hidden></span></button>
     <button data-tab="locations">Locations</button>
@@ -84,6 +85,25 @@
       </div>
     </section>
 
+    <section id="tab-extras" class="tab-panel">
+      <div class="row">
+        <div class="card">
+          <h3>Air Quality</h3>
+          <div class="stats-grid" id="aq-grid"></div>
+          <p id="aq-note" class="muted"></p>
+        </div>
+        <div class="card">
+          <h3>Marine</h3>
+          <div class="stats-grid" id="marine-grid"></div>
+          <p id="marine-note" class="muted"></p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>River Discharge</h3>
+        <div id="flood-content"><p class="muted">Waiting for data…</p></div>
+      </div>
+    </section>
+
     <section id="tab-map" class="tab-panel">
       <div class="map-toolbar card">
         <label>Radar:
@@ -93,11 +113,22 @@
         </label>
         <label><input type="checkbox" id="chk-alerts-layer" checked> Alert areas</label>
         <label><input type="checkbox" id="chk-clouds-layer"> Clouds (infrared)</label>
+        <label>Overlay:
+          <select id="overlay-source">
+            <option value="off">Off</option>
+            <option value="precip">Precipitation (GIBS)</option>
+            <option value="snow">Snow cover (GIBS)</option>
+            <option value="aurora">Aurora oval (SWPC)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="chk-hazards-layer"> Hazards</label>
         <span id="radar-attribution" class="attribution"></span>
         <span id="clouds-attribution" class="attribution"></span>
+        <span id="overlay-attribution" class="attribution"></span>
+        <span id="hazards-attribution" class="attribution"></span>
       </div>
       <div id="map"></div>
-      <p class="map-caption">Satellite cloud imagery lags 20–30 minutes behind real time; radar imagery is near-real-time.</p>
+      <p class="map-caption">Cloud imagery lags 20–30 min; radar is near-real-time; GIBS precipitation lags several hours; snow cover is a daily product.</p>
     </section>
 
     <section id="tab-alerts" class="tab-panel">
@@ -121,7 +152,7 @@
 
   <footer class="statusbar">
     <span id="status-updated">Ready</span>
-    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • IEM • RainViewer • NASA GIBS • © OpenStreetMap contributors</span>
+    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • DWD • IEM • RainViewer • NASA GIBS/EONET • NOAA SWPC • USGS • © OpenStreetMap contributors</span>
   </footer>
 
   <!-- Add-location dialog -->

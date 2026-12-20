@@ -15,13 +15,13 @@ import { dirname, join } from 'node:path';
 import {
   celsiusToFahrenheit, kmhToMph, hpaToInHg, calculateDewPointC,
   compassDirection, formatTemp, formatPressure, UnitSystem,
-  prefersFahrenheit, defaultUnitsForCountry,
+  prefersFahrenheit, defaultUnitsForCountry, formatWaveHeight, formatDischarge,
 } from '../js/core/units.js';
 import { weatherCodeDescription, weatherCodeCategory, WeatherCategory } from '../js/core/weatherCodes.js';
 import { calculateMoonInfo } from '../js/core/moon.js';
 import { buildDayPlainForecast } from '../js/core/narrative.js';
 import { pointInRing, pointInGeometry, bboxAround } from '../js/core/geo.js';
-import { parseForecast, makeLocation } from '../js/services/openMeteo.js';
+import { parseForecast, makeLocation, parseAirQuality, parseMarine, parseFlood } from '../js/services/openMeteo.js';
 import { parseNwsAlerts } from '../js/services/alerts/nwsProvider.js';
 import { parseEcccAlerts } from '../js/services/alerts/ecccProvider.js';
 import { alertProviderFor } from '../js/services/alerts/registry.js';
@@ -29,8 +29,12 @@ import { radarProviderFor } from '../js/services/radar/registry.js';
 import { defaultSettings, MAX_FAVORITE_LOCATIONS } from '../js/state.js';
 import { parseReverseGeocode, detectCurrentLocation } from '../js/services/geolocation.js';
 import {
-  satelliteForLongitude, timeSlots, tileUrl, findLatestImageryTime, createCloudLayer,
+  satelliteForLongitude, timeSlots, dateSlots, tileUrl, findLatestImageryTime, createCloudLayer,
+  GIBS_OVERLAYS, createGibsOverlayLayer,
 } from '../js/services/satellite.js';
+import { parseAurora, auroraPointsNear } from '../js/services/aurora.js';
+import { parseEonet, parseUsgs, distanceKm, fetchHazards } from '../js/services/hazards.js';
+import { europeanAqiLabel, usAqiLabel } from '../js/ui/extras.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -329,7 +333,7 @@ test('tile URL uses WMTS row-before-column order', () => {
   );
 });
 
-test('findLatestImageryTime probes backwards until a frame exists', async () => {
+test('findLatestImageryTime probes all candidate frames in parallel', async () => {
   const calls = [];
   const fetchFn = async (url, opts) => {
     calls.push({ url, method: opts?.method });
@@ -338,8 +342,8 @@ test('findLatestImageryTime probes backwards until a frame exists', async () => 
   const t = await findLatestImageryTime('LAYER', {
     now: new Date('2026-12-20T22:43:00Z'), fetchFn,
   });
-  assert.equal(t, '2026-12-20T22:20:00Z');
-  assert.equal(calls.length, 3, '22:40 and 22:30 miss, 22:20 hits');
+  assert.equal(t, '2026-12-20T22:20:00Z', 'newest existing frame wins');
+  assert.equal(calls.length, 7, 'all candidate slots probed in parallel');
   assert.ok(calls.every((c) => c.method === 'HEAD'), 'probes with HEAD');
   assert.ok(calls.every((c) => c.url.endsWith('/0/0/0.png')), 'probes the z0 tile');
 });
@@ -373,4 +377,174 @@ test('createCloudLayer rejects regions without satellite coverage', async () => 
     () => createCloudLayer(L, -0.1, { fetchFn: async () => ({ ok: true }) }),
     /no geostationary satellite coverage/,
   );
+});
+
+test('time slots support custom cadence; date slots step back days', () => {
+  const half = timeSlots(new Date('2026-12-20T22:43:00Z'), 2, 30);
+  assert.deepEqual(half, ['2026-12-20T22:30:00Z', '2026-12-20T22:00:00Z']);
+  const days = dateSlots(new Date('2026-12-20T22:43:00Z'), 3);
+  assert.deepEqual(days, ['2026-12-20', '2026-12-19', '2026-12-18']);
+});
+
+test('GIBS overlay layers build tile layers with the right cadence', async () => {
+  assert.deepEqual(Object.keys(GIBS_OVERLAYS).sort(), ['precip', 'snow']);
+  const captured = {};
+  const L = { tileLayer: (url, opts) => { captured.url = url; captured.opts = opts; return {}; } };
+  const fetchFn = async () => ({ ok: true });
+
+  const precip = await createGibsOverlayLayer(L, 'precip', {
+    now: new Date('2026-12-20T22:43:00Z'), fetchFn,
+  });
+  assert.ok(captured.url.includes('IMERG_Precipitation_Rate_30min'));
+  assert.ok(captured.url.includes('T22:30:00Z'), '30-min frame cadence');
+  assert.equal(captured.opts.maxNativeZoom, 6);
+  assert.equal(precip.label, 'Precipitation rate');
+
+  const snow = await createGibsOverlayLayer(L, 'snow', {
+    now: new Date('2026-12-20T22:43:00Z'), fetchFn,
+  });
+  assert.ok(captured.url.includes('MODIS_Terra_NDSI_Snow_Cover'));
+  assert.match(captured.url, /\/2026-12-20\//, 'daily date frame');
+  assert.equal(captured.opts.maxNativeZoom, 8);
+
+  await assert.rejects(() => createGibsOverlayLayer(L, 'bogus', { fetchFn }), /unknown GIBS overlay/);
+});
+
+// ---------- Extras: air quality, marine, flood ----------
+
+test('air quality parser maps Open-Meteo response', () => {
+  const aq = parseAirQuality(fixture('openmeteo_airquality_berlin.json'));
+  assert.equal(aq.pm25, 24.2);
+  assert.equal(aq.pm10, 25.9);
+  assert.equal(aq.europeanAqi, 45);
+  assert.equal(aq.usAqi, 67);
+  assert.throws(() => parseAirQuality({}), /Could not parse/);
+});
+
+test('marine parser maps Open-Meteo response', () => {
+  const m = parseMarine(fixture('openmeteo_marine_baltic.json'));
+  assert.equal(m.waveHeightM, 0.04);
+  assert.equal(m.wavePeriodS, 2.1);
+  assert.equal(m.swellHeightM, 0.02);
+  assert.throws(() => parseMarine({}), /Could not parse/);
+});
+
+test('flood parser maps 7 days of river discharge', () => {
+  const f = parseFlood(fixture('openmeteo_flood_berlin.json'));
+  assert.equal(f.days.length, 7);
+  assert.equal(f.days[0].date, '2026-12-20');
+  assert.equal(f.days[0].discharge, 0.24);
+  assert.equal(f.days[0].mean, 0.24);
+  assert.throws(() => parseFlood({}), /Could not parse/);
+});
+
+test('AQI band labels and extra unit formats', () => {
+  assert.equal(europeanAqiLabel(15), 'Good');
+  assert.equal(europeanAqiLabel(45), 'Moderate');
+  assert.equal(europeanAqiLabel(120), 'Extremely poor');
+  assert.equal(usAqiLabel(30), 'Good');
+  assert.equal(usAqiLabel(67), 'Moderate');
+  assert.equal(usAqiLabel(175), 'Unhealthy');
+  assert.equal(usAqiLabel(350), 'Hazardous');
+  assert.equal(europeanAqiLabel(null), '');
+
+  assert.equal(formatWaveHeight(2, UnitSystem.METRIC), '2.0 m');
+  assert.equal(formatWaveHeight(2, UnitSystem.US), '6.6 ft');
+  assert.equal(formatWaveHeight(null, UnitSystem.US), '--');
+  assert.equal(formatDischarge(0.24, UnitSystem.METRIC), '0.24 m³/s');
+  assert.equal(formatDischarge(100, UnitSystem.US), '3,531 cfs');
+  assert.equal(formatDischarge(null, UnitSystem.METRIC), '--');
+});
+
+// ---------- Aurora oval (NOAA SWPC) ----------
+
+test('aurora parser normalizes 0-360 longitudes', () => {
+  const a = parseAurora(fixture('swpc_aurora_sample.json'));
+  assert.equal(a.points.length, 150);
+  assert.ok(a.points.every((p) => p.lon >= -180 && p.lon <= 180), 'longitudes normalized');
+  assert.ok(a.observedAt.includes('2026-12-20'));
+  assert.ok(a.forecastAt.length > 0);
+  // Synthetic 0-360 check.
+  const synth = parseAurora({ coordinates: [[350, 60, 15], [-100, 55, 5]] });
+  assert.equal(synth.points[0].lon, -10);
+  assert.equal(synth.points[1].lon, -100);
+});
+
+test('auroraPointsNear filters by radius and probability threshold', () => {
+  const a = parseAurora(fixture('swpc_aurora_sample.json'));
+  const near = auroraPointsNear(a.points, 62, -60, { radiusDeg: 25, minValue: 10 });
+  assert.ok(near.length > 0, 'fixture points near their own center pass');
+  assert.ok(near.every((p) => p.value >= 10));
+  const none = auroraPointsNear(a.points, 62, -60, { minValue: 50 });
+  assert.equal(none.length, 0, 'threshold above fixture max filters everything');
+  const far = auroraPointsNear(a.points, -30, 120, { radiusDeg: 25, minValue: 0 });
+  assert.equal(far.length, 0, 'antipodal location filters everything');
+});
+
+// ---------- Natural hazards (EONET + USGS) ----------
+
+test('EONET parser normalizes events (latest geometry wins)', () => {
+  const events = parseEonet(fixture('eonet_events_sample.json'));
+  assert.equal(events.length, 3);
+  const first = events.find((e) => e.id === 'EONET_27297');
+  assert.ok(first, 'fixture event present');
+  assert.equal(first.source, 'NASA EONET');
+  assert.equal(first.category, 'Wildfires');
+  assert.ok(Number.isFinite(first.lat) && Number.isFinite(first.lon));
+  assert.ok(first.time > 0);
+  assert.equal(parseEonet({}).length, 0);
+  // Polygon events are approximated by outer-ring centroid.
+  const poly = parseEonet({ events: [{ id: 'X', title: 'Fire', categories: [],
+    geometry: [{ date: '2026-12-20T00:00:00Z', type: 'Polygon',
+      coordinates: [[[0, 0], [2, 0], [2, 2], [0, 0]]] }] }] });
+  assert.equal(poly.length, 1);
+  // Ring [[0,0],[2,0],[2,2],[0,0]] — mean of the 4 points (closing point included).
+  assert.ok(Math.abs(poly[0].lon - 1) < 0.01 && Math.abs(poly[0].lat - 0.5) < 0.01);
+});
+
+test('USGS parser normalizes quake features', () => {
+  const quakes = parseUsgs(fixture('usgs_quakes_sample.json'));
+  assert.equal(quakes.length, 5);
+  assert.equal(quakes[0].source, 'USGS');
+  assert.equal(quakes[0].category, 'Earthquake');
+  assert.equal(quakes[0].magnitude, 3.5);
+  assert.ok(quakes.every((q) => Number.isFinite(q.lat) && Number.isFinite(q.lon)));
+  assert.equal(parseUsgs({}).length, 0);
+});
+
+test('distanceKm haversine sanity checks', () => {
+  assert.ok(Math.abs(distanceKm(0, 0, 0, 1) - 111.19) < 0.1, '1 degree at equator');
+  assert.ok(Math.abs(distanceKm(41.85, -87.65, 40.71, -74.0) - 1145) < 15, 'Chicago-NYC');
+  assert.equal(distanceKm(10, 20, 10, 20), 0);
+});
+
+test('fetchHazards combines sources, each failing independently', async () => {
+  const eonetFixture = fixture('eonet_events_sample.json');
+  const usgsFixture = fixture('usgs_quakes_sample.json');
+  const fetchFn = async (url) => {
+    const u = String(url);
+    if (u.includes('eonet')) return { ok: true, json: async () => eonetFixture };
+    if (u.includes('usgs')) return { ok: true, json: async () => usgsFixture };
+    throw new Error('unexpected url');
+  };
+  // Location near the EONET fixture events (Texas wildfire ~29.7N, -93.9W).
+  const hazards = await fetchHazards(29.7, -93.9, { fetchFn });
+  assert.ok(hazards.length > 0);
+  assert.ok(hazards.some((h) => h.source === 'NASA EONET'), 'EONET within radius included');
+  assert.ok(hazards.some((h) => h.source === 'USGS'), 'USGS included');
+  assert.ok(hazards.every((h, i) => i === 0 || hazards[i - 1].time >= h.time), 'newest first');
+
+  // EONET fails, USGS succeeds — still returns quakes.
+  const flakyFetch = async (url) => {
+    const u = String(url);
+    if (u.includes('eonet')) return { ok: false, status: 500 };
+    return { ok: true, json: async () => usgsFixture };
+  };
+  const partial = await fetchHazards(29.7, -93.9, { fetchFn: flakyFetch });
+  assert.ok(partial.length > 0);
+  assert.ok(partial.every((h) => h.source === 'USGS'));
+
+  // EONET events beyond the radius are filtered out.
+  const far = await fetchHazards(-30, 120, { fetchFn });
+  assert.ok(far.every((h) => h.source === 'USGS'), 'distant EONET events excluded');
 });

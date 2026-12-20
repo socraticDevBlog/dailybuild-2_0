@@ -828,6 +828,7 @@ dialog label { display: block; margin: 10px 0; }
   <nav class="tabs">
     <button data-tab="overview" class="active">Overview</button>
     <button data-tab="forecast">Forecast</button>
+    <button data-tab="extras">Extras</button>
     <button data-tab="map">Map</button>
     <button data-tab="alerts">Alerts <span id="alerts-count" class="badge" hidden></span></button>
     <button data-tab="locations">Locations</button>
@@ -882,6 +883,25 @@ dialog label { display: block; margin: 10px 0; }
       </div>
     </section>
 
+    <section id="tab-extras" class="tab-panel">
+      <div class="row">
+        <div class="card">
+          <h3>Air Quality</h3>
+          <div class="stats-grid" id="aq-grid"></div>
+          <p id="aq-note" class="muted"></p>
+        </div>
+        <div class="card">
+          <h3>Marine</h3>
+          <div class="stats-grid" id="marine-grid"></div>
+          <p id="marine-note" class="muted"></p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>River Discharge</h3>
+        <div id="flood-content"><p class="muted">Waiting for data…</p></div>
+      </div>
+    </section>
+
     <section id="tab-map" class="tab-panel">
       <div class="map-toolbar card">
         <label>Radar:
@@ -891,11 +911,22 @@ dialog label { display: block; margin: 10px 0; }
         </label>
         <label><input type="checkbox" id="chk-alerts-layer" checked> Alert areas</label>
         <label><input type="checkbox" id="chk-clouds-layer"> Clouds (infrared)</label>
+        <label>Overlay:
+          <select id="overlay-source">
+            <option value="off">Off</option>
+            <option value="precip">Precipitation (GIBS)</option>
+            <option value="snow">Snow cover (GIBS)</option>
+            <option value="aurora">Aurora oval (SWPC)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="chk-hazards-layer"> Hazards</label>
         <span id="radar-attribution" class="attribution"></span>
         <span id="clouds-attribution" class="attribution"></span>
+        <span id="overlay-attribution" class="attribution"></span>
+        <span id="hazards-attribution" class="attribution"></span>
       </div>
       <div id="map"></div>
-      <p class="map-caption">Satellite cloud imagery lags 20–30 minutes behind real time; radar imagery is near-real-time.</p>
+      <p class="map-caption">Cloud imagery lags 20–30 min; radar is near-real-time; GIBS precipitation lags several hours; snow cover is a daily product.</p>
     </section>
 
     <section id="tab-alerts" class="tab-panel">
@@ -919,7 +950,7 @@ dialog label { display: block; margin: 10px 0; }
 
   <footer class="statusbar">
     <span id="status-updated">Ready</span>
-    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • IEM • RainViewer • NASA GIBS • © OpenStreetMap contributors</span>
+    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • DWD • IEM • RainViewer • NASA GIBS/EONET • NOAA SWPC • USGS • © OpenStreetMap contributors</span>
   </footer>
 
   <!-- Add-location dialog -->
@@ -1063,7 +1094,23 @@ function formatPrecip(mm, units) {
     : `${mm.toFixed(1)} mm`;
 }
 
-  Object.assign(exports, { UnitSystem, prefersFahrenheit, defaultUnitsForCountry, celsiusToFahrenheit, kmhToMph, hpaToInHg, mmToInches, calculateDewPointC, compassDirection, formatTemp, formatTempShort, formatWindSpeed, formatWind, formatPressure, formatPrecip });
+/** Wave height — metres internally, feet for US units. */
+function formatWaveHeight(m, units) {
+  if (m === null || m === undefined) return '--';
+  return units === UnitSystem.US
+    ? `${(m * 3.28084).toFixed(1)} ft`
+    : `${m.toFixed(1)} m`;
+}
+
+/** River discharge — m³/s internally, ft³/s (cfs) for US units. */
+function formatDischarge(m3s, units) {
+  if (m3s === null || m3s === undefined) return '--';
+  return units === UnitSystem.US
+    ? `${Math.round(m3s * 35.3147).toLocaleString()} cfs`
+    : `${m3s.toFixed(m3s < 10 ? 2 : 1)} m³/s`;
+}
+
+  Object.assign(exports, { UnitSystem, prefersFahrenheit, defaultUnitsForCountry, celsiusToFahrenheit, kmhToMph, hpaToInHg, mmToInches, calculateDewPointC, compassDirection, formatTemp, formatTempShort, formatWindSpeed, formatWind, formatPressure, formatPrecip, formatWaveHeight, formatDischarge });
 };
 __modules["js/core/geo.js"] = function(exports, __require) {
 /**
@@ -1141,6 +1188,9 @@ __modules["js/services/openMeteo.js"] = function(exports, __require) {
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
+const FLOOD_URL = 'https://flood-api.open-meteo.com/v1/flood';
 
 function makeLocationId(name, lat, lon) {
   return `${name.toLowerCase().trim().replace(/\s+/g, '_')}_${lat.toFixed(3)}_${lon.toFixed(3)}`;
@@ -1266,7 +1316,86 @@ function parseForecast(data, location) {
   return snapshot;
 }
 
-  Object.assign(exports, { makeLocationId, makeLocation, displayName, searchLocations, fetchWeather, parseForecast });
+// ---------- Extras: air quality, marine, flood (same keyless+CORS pattern) ----------
+
+/** Current air quality (CAMS). Returns { observedAt, pm25, pm10, europeanAqi, usAqi }. */
+async function fetchAirQuality(location, signal) {
+  const url = new URL(AIR_QUALITY_URL);
+  url.search = new URLSearchParams({
+    latitude: location.latitude.toFixed(5),
+    longitude: location.longitude.toFixed(5),
+    current: 'pm2_5,pm10,european_aqi,us_aqi',
+    timezone: 'auto',
+  });
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Air quality fetch failed: HTTP ${res.status}`);
+  return parseAirQuality(await res.json());
+}
+
+function parseAirQuality(data) {
+  const cur = data.current;
+  if (!cur) throw new Error('Could not parse air quality response.');
+  return {
+    observedAt: cur.time ?? '',
+    pm25: cur.pm2_5 ?? null,
+    pm10: cur.pm10 ?? null,
+    europeanAqi: cur.european_aqi ?? null,
+    usAqi: cur.us_aqi ?? null,
+  };
+}
+
+/** Current marine conditions. Returns { observedAt, waveHeightM, wavePeriodS, swellHeightM }. */
+async function fetchMarine(location, signal) {
+  const url = new URL(MARINE_URL);
+  url.search = new URLSearchParams({
+    latitude: location.latitude.toFixed(5),
+    longitude: location.longitude.toFixed(5),
+    current: 'wave_height,wave_period,swell_wave_height',
+    timezone: 'auto',
+  });
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Marine fetch failed: HTTP ${res.status}`);
+  return parseMarine(await res.json());
+}
+
+function parseMarine(data) {
+  const cur = data.current;
+  if (!cur) throw new Error('Could not parse marine response.');
+  return {
+    observedAt: cur.time ?? '',
+    waveHeightM: cur.wave_height ?? null,
+    wavePeriodS: cur.wave_period ?? null,
+    swellHeightM: cur.swell_wave_height ?? null,
+  };
+}
+
+/** 7-day river discharge (GloFAS). Returns { days: [{ date, discharge, mean }] }. */
+async function fetchFlood(location, signal) {
+  const url = new URL(FLOOD_URL);
+  url.search = new URLSearchParams({
+    latitude: location.latitude.toFixed(5),
+    longitude: location.longitude.toFixed(5),
+    daily: 'river_discharge,river_discharge_mean',
+    forecast_days: '7',
+    timezone: 'auto',
+  });
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Flood fetch failed: HTTP ${res.status}`);
+  return parseFlood(await res.json());
+}
+
+function parseFlood(data) {
+  const d = data.daily;
+  if (!d || !Array.isArray(d.time)) throw new Error('Could not parse flood response.');
+  const days = d.time.map((date, i) => ({
+    date,
+    discharge: d.river_discharge?.[i] ?? null,
+    mean: d.river_discharge_mean?.[i] ?? null,
+  }));
+  return { days };
+}
+
+  Object.assign(exports, { makeLocationId, makeLocation, displayName, searchLocations, fetchWeather, parseForecast, fetchAirQuality, parseAirQuality, fetchMarine, parseMarine, fetchFlood, parseFlood });
 };
 __modules["js/state.js"] = function(exports, __require) {
   const { UnitSystem } = __require("js/core/units.js");
@@ -1658,10 +1787,128 @@ function capitalize(s) {
 
   Object.assign(exports, { EcccAlertProvider, parseEcccAlerts });
 };
+__modules["js/services/alerts/dwdProvider.js"] = function(exports, __require) {
+  const { AlertProvider } = __require("js/services/alerts/types.js");
+  const { bboxAround, pointInGeometry } = __require("js/core/geo.js");
+/**
+ * Germany alert provider — Deutscher Wetterdienst (DWD).
+ * GeoServer WFS 2.0, layer `dwd:Autowarn_Analyse` (current warnings/analysis).
+ *
+ * Verified live (2026-12-20, keyless, CORS: Access-Control-Allow-Origin: *):
+ *   - Endpoint: https://maps.dwd.de/geoserver/wfs
+ *   - Query: service=WFS&version=2.0.0&request=GetFeature
+ *     &typeNames=dwd:Autowarn_Analyse&outputFormat=application/json
+ *     &srsName=EPSG:4326&bbox=<minLat>,<minLon>,<maxLat>,<maxLon>,EPSG:4326
+ *   - CRITICAL: WFS 2.0 with srsName=EPSG:4326 uses LAT,LON axis order — both
+ *     in the bbox parameter AND in returned geometry coordinate pairs ([lat, lon]).
+ *     We reorder the bbox (bboxAround returns [minLon,minLat,maxLon,maxLat]) and
+ *     swap every geometry coordinate pair to [lon, lat] so results are valid
+ *     GeoJSON for pointInGeometry and Leaflet.
+ *   - Also exists: dwd:Autowarn_Vorhersage (forecast warnings) — not used in this MVP.
+ *   - Properties: ID, ID_ALERT (stable string), SOURCE, CATEGORY, EVENT (numeric
+ *     code), SEVERITY ('Minor'|'Moderate'|'Severe'|'Extreme'), EC_GROUP (German
+ *     event name, e.g. 'Gewitter'), EC_AREA_COLOR, EFFECTIVE/ONSET/EXPIRES
+ *     (ISO datetimes), SENDERNAME, HEADLINE. No long text description.
+ *
+ * Strategy (mirrors the ECCC provider): query a bbox around the location, then
+ * keep only alerts whose (coordinate-swapped) geometry actually contains the
+ * point and that have not expired.
+ */
+
+
+
+
+const DWD_WFS_URL = 'https://maps.dwd.de/geoserver/wfs';
+const DWD_LAYER = 'dwd:Autowarn_Analyse';
+const VALID_SEVERITIES = ['Extreme', 'Severe', 'Moderate', 'Minor'];
+
+class DwdAlertProvider extends AlertProvider {
+  constructor() {
+    super();
+    this.id = 'dwd';
+    this.label = 'Deutscher Wetterdienst (DWD)';
+    this.countryCodes = ['DE'];
+  }
+
+  async fetchAlertsForPoint(lat, lon, { signal } = {}) {
+    const [minLon, minLat, maxLon, maxLat] = bboxAround(lat, lon, 2);
+    const url = new URL(DWD_WFS_URL);
+    url.search = new URLSearchParams({
+      service: 'WFS',
+      version: '2.0.0',
+      request: 'GetFeature',
+      typeNames: DWD_LAYER,
+      outputFormat: 'application/json',
+      srsName: 'EPSG:4326',
+      // WFS 2.0 + srsName=EPSG:4326 expects bbox in lat,lon axis order.
+      bbox: `${minLat},${minLon},${maxLat},${maxLon},EPSG:4326`,
+    });
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`DWD alerts unavailable: HTTP ${res.status}`);
+    return parseDwdAlerts(await res.json(), lat, lon, new Date());
+  }
+}
+
+/** Swap [lat, lon] -> [lon, lat] at any nesting depth (pair, ring, polygon, ...). */
+function swapCoordinateOrder(coords) {
+  if (typeof coords[0] === 'number') return [coords[1], coords[0]];
+  return coords.map(swapCoordinateOrder);
+}
+
+/** Return a copy of the geometry with coordinate pairs swapped to [lon, lat]. */
+function toLonLatGeometry(geometry) {
+  if (!geometry || !geometry.coordinates) return null;
+  return { type: geometry.type, coordinates: swapCoordinateOrder(geometry.coordinates) };
+}
+
+/**
+ * Pure parser — unit-testable against fixtures.
+ * @param {object} data GeoJSON FeatureCollection from DWD WFS (lat,lon axis order)
+ * @param {number} lat @param {number} lon point to test containment for
+ * @param {Date} now reference time for expiry filtering
+ * @returns {Array} NormalizedAlert[]
+ */
+function parseDwdAlerts(data, lat, lon, now = new Date()) {
+  const alerts = [];
+  for (const feature of data.features ?? []) {
+    const p = feature.properties ?? {};
+
+    // Skip expired alerts.
+    const expires = p.EXPIRES ?? null;
+    if (expires && new Date(expires) <= now) continue;
+
+    // DWD returns [lat, lon] pairs; swap to [lon, lat] GeoJSON order, then
+    // keep only alerts whose area actually contains the location.
+    const geometry = toLonLatGeometry(feature.geometry);
+    if (!pointInGeometry(lon, lat, geometry)) continue;
+
+    const event = p.EC_GROUP || 'Weather alert';
+    alerts.push({
+      id: `dwd-${p.ID_ALERT ?? p.ID ?? 'X'}`,
+      event,
+      severity: VALID_SEVERITIES.includes(p.SEVERITY) ? p.SEVERITY : 'Unknown',
+      headline: p.HEADLINE || event,
+      description: '',
+      instruction: '',
+      areaDesc: p.SENDERNAME || '',
+      senderName: 'Deutscher Wetterdienst (DWD)',
+      effective: p.ONSET ?? p.EFFECTIVE ?? null,
+      expires,
+      geometry,
+      source: 'DWD GeoServer (Autowarn_Analyse)',
+      providerId: 'dwd',
+    });
+  }
+  return alerts;
+}
+
+  Object.assign(exports, { DwdAlertProvider, parseDwdAlerts });
+};
 __modules["js/services/alerts/registry.js"] = function(exports, __require) {
   const { NullAlertProvider } = __require("js/services/alerts/types.js");
   const { NwsAlertProvider } = __require("js/services/alerts/nwsProvider.js");
   const { EcccAlertProvider } = __require("js/services/alerts/ecccProvider.js");
+  const { DwdAlertProvider } = __require("js/services/alerts/dwdProvider.js");
 /**
  * Alert provider registry — routes a location's ISO country code to the
  * correct regional alert provider. Add new providers to the `providers` array.
@@ -1671,9 +1918,11 @@ __modules["js/services/alerts/registry.js"] = function(exports, __require) {
 
 
 
+
 const providers = [
   new NwsAlertProvider(),   // US — NOAA/NWS api.weather.gov
   new EcccAlertProvider(),  // CA — ECCC MSC GeoMet api.weather.gc.ca
+  new DwdAlertProvider(),   // DE — DWD GeoServer maps.dwd.de
   // new BomAlertProvider(), // AU — future: Bureau of Meteorology
   // new MetOfficeProvider(),// UK — future: Met Office warnings feed
 ];
@@ -2230,6 +2479,107 @@ function renderForecast(snapshot, units) {
 
   Object.assign(exports, { renderForecast });
 };
+__modules["js/ui/extras.js"] = function(exports, __require) {
+  const { formatWaveHeight, formatDischarge } = __require("js/core/units.js");
+/**
+ * Extras tab — air quality, marine conditions, and river discharge
+ * (Open-Meteo sibling APIs). Each renderer tolerates null data (inland
+ * locations have no marine data, small rivers may have no discharge model).
+ */
+
+
+
+const $ = (id) => document.getElementById(id);
+
+function statRow(grid, label, value) {
+  const k = document.createElement('span'); k.className = 'k'; k.textContent = label;
+  const v = document.createElement('span'); v.textContent = value;
+  grid.append(k, v);
+}
+
+/** European AQI band (0-20 good … >100 extremely poor). */
+function europeanAqiLabel(v) {
+  if (v === null || v === undefined) return '';
+  if (v <= 20) return 'Good';
+  if (v <= 40) return 'Fair';
+  if (v <= 60) return 'Moderate';
+  if (v <= 80) return 'Poor';
+  if (v <= 100) return 'Very poor';
+  return 'Extremely poor';
+}
+
+/** US AQI band (0-50 good … 301+ hazardous). */
+function usAqiLabel(v) {
+  if (v === null || v === undefined) return '';
+  if (v <= 50) return 'Good';
+  if (v <= 100) return 'Moderate';
+  if (v <= 150) return 'Unhealthy for sensitive groups';
+  if (v <= 200) return 'Unhealthy';
+  if (v <= 300) return 'Very unhealthy';
+  return 'Hazardous';
+}
+
+function renderAirQuality(aq, units, error = '') {
+  const grid = $('aq-grid');
+  grid.innerHTML = '';
+  const note = $('aq-note');
+  if (error) { note.textContent = `Unavailable: ${error}`; return; }
+  if (!aq) { note.textContent = 'No air quality data.'; return; }
+  note.textContent = '';
+  statRow(grid, 'PM2.5', aq.pm25 === null ? '--' : `${aq.pm25.toFixed(1)} µg/m³`);
+  statRow(grid, 'PM10', aq.pm10 === null ? '--' : `${aq.pm10.toFixed(1)} µg/m³`);
+  statRow(grid, 'European AQI',
+    aq.europeanAqi === null ? '--' : `${Math.round(aq.europeanAqi)} (${europeanAqiLabel(aq.europeanAqi)})`);
+  statRow(grid, 'US AQI',
+    aq.usAqi === null ? '--' : `${Math.round(aq.usAqi)} (${usAqiLabel(aq.usAqi)})`);
+}
+
+function renderMarine(marine, units, error = '') {
+  const grid = $('marine-grid');
+  grid.innerHTML = '';
+  const note = $('marine-note');
+  if (error) { note.textContent = `Unavailable: ${error}`; return; }
+  const noData = !marine || (marine.waveHeightM === null && marine.swellHeightM === null);
+  if (noData) { note.textContent = 'No marine data for this location (inland?).'; return; }
+  note.textContent = '';
+  statRow(grid, 'Wave height', formatWaveHeight(marine.waveHeightM, units));
+  statRow(grid, 'Swell height', formatWaveHeight(marine.swellHeightM, units));
+  statRow(grid, 'Wave period',
+    marine.wavePeriodS === null ? '--' : `${marine.wavePeriodS.toFixed(1)} s`);
+}
+
+function renderFlood(flood, units, error = '') {
+  const content = $('flood-content');
+  content.innerHTML = '';
+  if (error) { content.innerHTML = `<p class="muted">Unavailable: ${error}</p>`; return; }
+  if (!flood || !flood.days.length) {
+    content.innerHTML = '<p class="muted">No river discharge data for this location.</p>';
+    return;
+  }
+  const table = document.createElement('table');
+  table.innerHTML =
+    '<thead><tr><th>Day</th><th>Discharge</th><th>vs. mean</th></tr></thead><tbody></tbody>';
+  const tbody = table.querySelector('tbody');
+  for (const day of flood.days) {
+    const tr = document.createElement('tr');
+    const pct = (day.discharge !== null && day.mean) ?
+      `${Math.round((day.discharge / day.mean) * 100)}%` : '--';
+    tr.innerHTML = '<td></td><td></td><td></td>';
+    const cells = tr.querySelectorAll('td');
+    cells[0].textContent = day.date;
+    cells[1].textContent = formatDischarge(day.discharge, units);
+    cells[2].textContent = pct;
+    tbody.appendChild(tr);
+  }
+  content.appendChild(table);
+  const note = document.createElement('p');
+  note.className = 'muted';
+  note.textContent = 'Modelled river discharge (GloFAS) — not a flood warning.';
+  content.appendChild(note);
+}
+
+  Object.assign(exports, { europeanAqiLabel, usAqiLabel, renderAirQuality, renderMarine, renderFlood });
+};
 __modules["js/ui/alerts.js"] = function(exports, __require) {
 /**
  * Alerts tab + alert banner + desktop notifications.
@@ -2307,9 +2657,12 @@ __modules["js/services/satellite.js"] = function(exports, __require) {
  * Bright/cold areas are high cloud tops: the storm clouds where rain and
  * snow form. Rendered under the radar layer so both are visible together.
  *
+ * Also provides additional GIBS tile overlays (precipitation rate, snow
+ * cover) via GIBS_OVERLAYS / createGibsOverlayLayer().
+ *
  * Keyless, CORS: verified `Access-Control-Allow-Origin: *`.
- * Frames every 10 min, imagery lags real time ~20-30 min (probed backwards),
- * max native zoom 6 (clouds are large-scale; Leaflet upscales).
+ * Frames every 10 min (clouds) / 30 min (IMERG precipitation) / daily (snow);
+ * imagery lags real time (probed backwards in parallel); max native zoom 6-8.
  *
  * Tile URL (WMTS REST — note row/col order is {z}/{y}/{x}):
  *   https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/{layer}/default/{time}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png
@@ -2351,15 +2704,25 @@ function satelliteForLongitude(lon) {
   return bestDist <= MAX_COVERAGE_DEG ? best : null;
 }
 
-/** 10-minute frame timestamps, newest first, rounded down from `now`. */
-function timeSlots(now = new Date(), count = MAX_SLOTS_BACK + 1) {
+/** Frame timestamps, newest first, rounded down from `now` (default 10-min slots). */
+function timeSlots(now = new Date(), count = MAX_SLOTS_BACK + 1, slotMinutes = SLOT_MINUTES) {
   const slot = new Date(now);
   slot.setUTCSeconds(0, 0);
-  slot.setUTCMinutes(Math.floor(slot.getUTCMinutes() / SLOT_MINUTES) * SLOT_MINUTES);
+  slot.setUTCMinutes(Math.floor(slot.getUTCMinutes() / slotMinutes) * slotMinutes);
   const slots = [];
   for (let i = 0; i < count; i++) {
-    slots.push(new Date(slot.getTime() - i * SLOT_MINUTES * 60000)
+    slots.push(new Date(slot.getTime() - i * slotMinutes * 60000)
       .toISOString().replace(/\.\d{3}Z$/, 'Z'));
+  }
+  return slots;
+}
+
+/** Daily frame dates (YYYY-MM-DD), newest first — for daily GIBS layers (snow cover). */
+function dateSlots(now = new Date(), count = 21) {
+  const day = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const slots = [];
+  for (let i = 0; i < count; i++) {
+    slots.push(new Date(day - i * 86400000).toISOString().slice(0, 10));
   }
   return slots;
 }
@@ -2370,22 +2733,33 @@ function tileUrl(layer, time, z, x, y) {
 }
 
 /**
- * Probe backwards from `now` (HEAD on the z0 tile) for the newest frame that
- * actually exists. Throws when no recent imagery is found.
+ * Probe candidate frames in parallel (HEAD on the z0 tile) and return the
+ * newest that actually exists. Throws when no recent imagery is found.
+ * Options: slotMinutes (frame cadence), maxSlotsBack (probe depth),
+ * dateOnly (daily layers use YYYY-MM-DD frames).
  */
-async function findLatestImageryTime(layer, { signal, now, fetchFn } = {}) {
+async function findLatestImageryTime(layer, {
+  signal, now, fetchFn,
+  slotMinutes = SLOT_MINUTES,
+  maxSlotsBack = MAX_SLOTS_BACK,
+  dateOnly = false,
+} = {}) {
   const doFetch = fetchFn ?? fetch;
-  for (const time of timeSlots(now)) {
-    let res;
+  const slots = dateOnly
+    ? dateSlots(now, maxSlotsBack + 1)
+    : timeSlots(now, maxSlotsBack + 1, slotMinutes);
+  const results = await Promise.all(slots.map(async (time) => {
     try {
-      res = await doFetch(tileUrl(layer, time, 0, 0, 0), { method: 'HEAD', signal });
+      const res = await doFetch(tileUrl(layer, time, 0, 0, 0), { method: 'HEAD', signal });
+      return res.ok ? time : null;
     } catch (err) {
       if (err.name === 'AbortError') throw err;
-      continue; // network hiccup — try an older frame
+      return null; // network hiccup — other probes may still succeed
     }
-    if (res.ok) return time;
-  }
-  throw new Error('no recent satellite imagery found');
+  }));
+  const found = results.find((t) => t !== null); // slots are newest-first
+  if (!found) throw new Error('no recent satellite imagery found');
+  return found;
 }
 
 /**
@@ -2406,21 +2780,254 @@ async function createCloudLayer(L, longitude, { signal, now, fetchFn } = {}) {
   return { layer, satellite: sat, time };
 }
 
-  Object.assign(exports, { satelliteForLongitude, timeSlots, tileUrl, findLatestImageryTime, createCloudLayer });
+/**
+ * Additional global GIBS tile overlays (polar-orbiting, no satellite
+ * routing needed). IMERG precipitation lags several hours; MODIS snow
+ * cover is a daily product.
+ */
+const GIBS_OVERLAYS = Object.freeze({
+  precip: {
+    layer: 'IMERG_Precipitation_Rate_30min',
+    slotMinutes: 30,
+    maxSlotsBack: 23,       // probe up to 12 h back (IMERG latency ~6 h)
+    maxNativeZoom: 6,
+    label: 'Precipitation rate',
+  },
+  snow: {
+    layer: 'MODIS_Terra_NDSI_Snow_Cover',
+    dateOnly: true,
+    maxSlotsBack: 20,       // probe up to 3 weeks back (daily product)
+    maxNativeZoom: 8,
+    label: 'Snow cover',
+  },
+});
+
+/**
+ * Build a Leaflet tile layer for a GIBS_OVERLAYS key ('precip' | 'snow').
+ * Returns { layer, time, label }. Throws on unknown key or no recent imagery.
+ */
+async function createGibsOverlayLayer(L, key, { signal, now, fetchFn } = {}) {
+  const cfg = GIBS_OVERLAYS[key];
+  if (!cfg) throw new Error(`unknown GIBS overlay: ${key}`);
+  const time = await findLatestImageryTime(cfg.layer, {
+    signal, now, fetchFn,
+    slotMinutes: cfg.slotMinutes ?? SLOT_MINUTES,
+    maxSlotsBack: cfg.maxSlotsBack ?? MAX_SLOTS_BACK,
+    dateOnly: cfg.dateOnly ?? false,
+  });
+  const layer = L.tileLayer(tileUrl(cfg.layer, time, '{z}', '{x}', '{y}'), {
+    opacity: 0.55,
+    maxNativeZoom: cfg.maxNativeZoom ?? MAX_NATIVE_ZOOM,
+    maxZoom: 19,
+    attribution: `NASA GIBS ${cfg.label}`,
+  });
+  return { layer, time, label: cfg.label };
+}
+
+  Object.assign(exports, { satelliteForLongitude, timeSlots, dateSlots, tileUrl, findLatestImageryTime, createCloudLayer, GIBS_OVERLAYS, createGibsOverlayLayer });
+};
+__modules["js/services/aurora.js"] = function(exports, __require) {
+/**
+ * Aurora oval forecast — NOAA SWPC OVATION Prime model.
+ * Keyless JSON, CORS: verified `Access-Control-Allow-Origin: *`.
+ * Endpoint: https://services.swpc.noaa.gov/json/ovation_aurora_latest.json
+ *
+ * Response: { 'Observation Time', 'Forecast Time', 'Data Format',
+ *              coordinates: [[lon, lat, value], ...] }
+ * - coordinates is a ~1° global grid (65k points); longitudes are 0-360
+ *   and are normalized to -180..180 here.
+ * - value is the aurora probability (percent); currently observed 0-30.
+ * Rendered as circle markers near the active location (see ui/map.js).
+ */
+
+const AURORA_URL = 'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json';
+
+/** Pure parser — unit-testable against fixtures. */
+function parseAurora(data) {
+  const points = (data.coordinates ?? []).map(([lon, lat, value]) => ({
+    lon: lon > 180 ? lon - 360 : lon,
+    lat,
+    value,
+  }));
+  return {
+    observedAt: data['Observation Time'] ?? '',
+    forecastAt: data['Forecast Time'] ?? '',
+    points,
+  };
+}
+
+async function fetchAurora(signal) {
+  const res = await fetch(AURORA_URL, { signal });
+  if (!res.ok) throw new Error(`Aurora forecast unavailable: HTTP ${res.status}`);
+  return parseAurora(await res.json());
+}
+
+function angularDistanceDeg(a, b) {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+/**
+ * Points near a location above a probability threshold — keeps the marker
+ * count sane (the raw grid is ~65k points worldwide).
+ */
+function auroraPointsNear(points, lat, lon, { radiusDeg = 25, minValue = 10 } = {}) {
+  return points.filter((p) =>
+    p.value >= minValue &&
+    Math.abs(p.lat - lat) <= radiusDeg &&
+    angularDistanceDeg(p.lon, lon) <= radiusDeg);
+}
+
+  Object.assign(exports, { parseAurora, fetchAurora, auroraPointsNear });
+};
+__modules["js/services/hazards.js"] = function(exports, __require) {
+/**
+ * Natural hazards — NASA EONET (wildfires, severe storms, volcanoes,
+ * icebergs, floods) + USGS earthquake feed. Both keyless GeoJSON/JSON
+ * with CORS: verified `Access-Control-Allow-Origin: *`.
+ *
+ * EONET: https://eonet.gsfc.nasa.gov/api/v3/events?status=open
+ * USGS:  https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson
+ *
+ * Normalized hazard shape:
+ * { id, title, category, lat, lon, time (epoch ms), magnitude, magnitudeUnit,
+ *   url, source }
+ */
+
+const EONET_URL = 'https://eonet.gsfc.nasa.gov/api/v3/events';
+const USGS_URL = 'https://earthquake.usgs.gov/fdsnws/event/1/query';
+
+/** Great-circle distance in km (haversine). */
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/** Pure parser — unit-testable against fixtures. */
+function parseEonet(data) {
+  const events = [];
+  for (const e of data.events ?? []) {
+    // Use the most recent geometry entry for the event.
+    const geometries = [...(e.geometry ?? [])]
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
+    const g = geometries[0];
+    if (!g) continue;
+    let lon, lat;
+    if (g.type === 'Point' && Array.isArray(g.coordinates)) {
+      [lon, lat] = g.coordinates;
+    } else if (g.type === 'Polygon' && Array.isArray(g.coordinates?.[0])) {
+      // Approximate polygon events by the centroid of the outer ring.
+      const ring = g.coordinates[0];
+      lon = ring.reduce((s, c) => s + c[0], 0) / ring.length;
+      lat = ring.reduce((s, c) => s + c[1], 0) / ring.length;
+    } else {
+      continue;
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    events.push({
+      id: e.id ?? `eonet-${events.length}`,
+      title: e.title ?? 'Natural event',
+      category: e.categories?.[0]?.title ?? '',
+      lat, lon,
+      time: new Date(g.date).getTime() || 0,
+      magnitude: g.magnitudeValue ?? null,
+      magnitudeUnit: g.magnitudeUnit ?? '',
+      url: e.link ?? e.sources?.[0]?.url ?? '',
+      source: 'NASA EONET',
+    });
+  }
+  return events;
+}
+
+/** Pure parser — unit-testable against fixtures. */
+function parseUsgs(data) {
+  return (data.features ?? [])
+    .map((f) => ({
+      id: f.id ?? '',
+      title: f.properties?.place ?? 'Earthquake',
+      category: 'Earthquake',
+      lat: f.geometry?.coordinates?.[1],
+      lon: f.geometry?.coordinates?.[0],
+      time: f.properties?.time ?? 0,
+      magnitude: f.properties?.mag ?? null,
+      magnitudeUnit: 'M',
+      url: f.properties?.url ?? '',
+      source: 'USGS',
+    }))
+    .filter((h) => Number.isFinite(h.lat) && Number.isFinite(h.lon));
+}
+
+async function fetchEonet(doFetch, signal) {
+  const url = new URL(EONET_URL);
+  url.search = new URLSearchParams({ status: 'open', limit: '200' });
+  const res = await doFetch(url, { signal });
+  if (!res.ok) throw new Error(`EONET unavailable: HTTP ${res.status}`);
+  return parseEonet(await res.json());
+}
+
+async function fetchUsgs(lat, lon, doFetch, signal) {
+  const url = new URL(USGS_URL);
+  const d = 10; // degrees — roughly 1000 km bbox around the location
+  url.search = new URLSearchParams({
+    format: 'geojson',
+    starttime: new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10),
+    minmagnitude: '2.5',
+    orderby: 'time',
+    limit: '200',
+    minlatitude: String(lat - d),
+    maxlatitude: String(lat + d),
+    minlongitude: String(lon - d),
+    maxlongitude: String(lon + d),
+  });
+  const res = await doFetch(url, { signal });
+  if (!res.ok) throw new Error(`USGS unavailable: HTTP ${res.status}`);
+  return parseUsgs(await res.json());
+}
+
+/**
+ * Hazards near a location: EONET open events within ~1500 km (filtered
+ * client-side — EONET has no bbox parameter) + USGS quakes (M2.5+, 7 days,
+ * ~1000 km bbox). Each source fails independently; newest first.
+ */
+async function fetchHazards(lat, lon, { signal, fetchFn, eonetRadiusKm = 1500 } = {}) {
+  const doFetch = fetchFn ?? fetch;
+  const [eonet, usgs] = await Promise.allSettled([
+    fetchEonet(doFetch, signal),
+    fetchUsgs(lat, lon, doFetch, signal),
+  ]);
+  const out = [];
+  if (eonet.status === 'fulfilled') {
+    out.push(...eonet.value.filter((h) => distanceKm(h.lat, h.lon, lat, lon) <= eonetRadiusKm));
+  }
+  if (usgs.status === 'fulfilled') out.push(...usgs.value);
+  return out.sort((a, b) => b.time - a.time);
+}
+
+  Object.assign(exports, { distanceKm, parseEonet, parseUsgs, fetchHazards });
 };
 __modules["js/ui/map.js"] = function(exports, __require) {
   const { radarProviderFor, registeredRadarProviders, globalRadarFallback } = __require("js/services/radar/registry.js");
-  const { createCloudLayer } = __require("js/services/satellite.js");
+  const { createCloudLayer, createGibsOverlayLayer } = __require("js/services/satellite.js");
+  const { fetchAurora, auroraPointsNear } = __require("js/services/aurora.js");
+  const { fetchHazards } = __require("js/services/hazards.js");
 /**
  * Map tab — Leaflet map with region-aware radar layer, optional infrared
- * cloud overlay (NASA GIBS, satellite picked by longitude), and alert polygons.
+ * cloud overlay (NASA GIBS, satellite picked by longitude), extra GIBS/aurora
+ * overlays, natural hazards (USGS + EONET), and alert polygons.
  *
  * Radar layer is chosen by the radar registry from the active location's
  * country code (US → IEM NEXRAD, CA → ECCC WMS, elsewhere → RainViewer),
  * with a manual override dropdown. Alert areas come from whichever alert
  * provider served the location; clicking a polygon shows its details.
- * Stacking: base map < clouds (z 1) < radar (z 2) < alert polygons.
+ * Stacking: base map < clouds (z 1) < GIBS overlays (z 2) < radar (z 3)
+ * < alert polygons; aurora/hazards are vector markers in the overlay pane.
  */
+
+
 
 
 
@@ -2431,6 +3038,8 @@ let map = null;
 let baseLayer = null;
 let radarLayer = null;
 let cloudLayer = null;
+let overlayLayer = null;
+let hazardsLayer = null;
 let alertLayer = null;
 let marker = null;
 let currentProviderId = null;
@@ -2438,6 +3047,8 @@ let radarOverride = 'auto';
 let lastCountryCode = '';
 let lastLocation = null;
 let cloudsEnabled = false;
+let overlayChoice = 'off';
+let hazardsEnabled = false;
 
 function initMap() {
   map = L.map('map', { center: [39.5, -96.0], zoom: 4 });
@@ -2471,6 +3082,16 @@ function initMap() {
     cloudsEnabled = e.target.checked;
     if (lastLocation) refreshClouds(lastLocation);
   });
+
+  $('overlay-source').addEventListener('change', (e) => {
+    overlayChoice = e.target.value;
+    if (lastLocation) refreshOverlay(lastLocation);
+  });
+
+  $('chk-hazards-layer').addEventListener('change', (e) => {
+    hazardsEnabled = e.target.checked;
+    if (lastLocation) refreshHazards(lastLocation);
+  });
 }
 
 /** Point the map at a location and swap in the right regional radar layer. */
@@ -2484,6 +3105,8 @@ async function focusLocation(location, { signal } = {}) {
     .bindPopup(location.displayName);
   await refreshRadar(location.countryCode, signal);
   await refreshClouds(location, signal);
+  await refreshOverlay(location, signal);
+  await refreshHazards(location, signal);
 }
 
 async function refreshRadar(countryCode, signal) {
@@ -2501,7 +3124,7 @@ async function refreshRadar(countryCode, signal) {
       ? await provider.createLayerAsync(L, signal)
       : provider.createLayer(L);
     radarLayer.addTo(map);
-    radarLayer.setZIndex(2); // above the cloud overlay (z 1), below alert polygons
+    radarLayer.setZIndex(3); // above clouds (1) and GIBS overlays (2), below alert polygons
   } catch (err) {
     $('radar-attribution').textContent = `Radar unavailable: ${err.message}`;
   }
@@ -2522,6 +3145,77 @@ async function refreshClouds(location, signal) {
     if (err.name === 'AbortError') throw err;
     $('clouds-attribution').textContent = `Clouds unavailable: ${err.message}`;
   }
+}
+
+/** Extra map overlay: GIBS precipitation/snow tiles or the SWPC aurora oval. */
+async function refreshOverlay(location, signal) {
+  if (overlayLayer) { map.removeLayer(overlayLayer); overlayLayer = null; }
+  if (overlayChoice === 'off') { $('overlay-attribution').textContent = ''; return; }
+  try {
+    if (overlayChoice === 'aurora') {
+      const aurora = await fetchAurora(signal);
+      const pts = auroraPointsNear(aurora.points, location.latitude, location.longitude);
+      const group = L.layerGroup();
+      for (const p of pts) {
+        L.circleMarker([p.lat, p.lon], auroraStyle(p.value))
+          .bindPopup(`Aurora probability: ${p.value}%`)
+          .addTo(group);
+      }
+      overlayLayer = group;
+      overlayLayer.addTo(map);
+      $('overlay-attribution').textContent =
+        `Aurora: NOAA SWPC OVATION • forecast ${aurora.forecastAt.slice(11, 16)} UTC • ${pts.length} pts ≥10%`;
+    } else {
+      const { layer, time, label } = await createGibsOverlayLayer(L, overlayChoice, { signal });
+      overlayLayer = layer;
+      overlayLayer.addTo(map);
+      overlayLayer.setZIndex(2); // above clouds (1), below radar (3)
+      const stamp = time.length > 10 ? `${time.slice(11, 16)} UTC` : time;
+      $('overlay-attribution').textContent = `${label}: NASA GIBS • frame ${stamp}`;
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    $('overlay-attribution').textContent = `Overlay unavailable: ${err.message}`;
+  }
+}
+
+/** Green → purple scale for aurora probability (percent). */
+function auroraStyle(value) {
+  const color = value >= 25 ? '#9c27b0' : value >= 15 ? '#3f51b5' : '#4caf50';
+  return { radius: 4, color, weight: 1, fillColor: color, fillOpacity: 0.35 };
+}
+
+/** Natural hazards near the location (USGS quakes + NASA EONET events). */
+async function refreshHazards(location, signal) {
+  if (hazardsLayer) { map.removeLayer(hazardsLayer); hazardsLayer = null; }
+  if (!hazardsEnabled) { $('hazards-attribution').textContent = ''; return; }
+  try {
+    const hazards = await fetchHazards(location.latitude, location.longitude, { signal });
+    const group = L.layerGroup();
+    for (const h of hazards) {
+      const popup = `<strong>${escapeHtml(h.title)}</strong><br>` +
+        `${escapeHtml([h.category, h.magnitude !== null ? `${h.magnitude}${h.magnitudeUnit}` : ''].filter(Boolean).join(' • '))}<br>` +
+        `<em>${escapeHtml(h.source)}</em>` +
+        (h.url ? `<br><a href="${escapeHtml(h.url)}" target="_blank" rel="noopener">Details</a>` : '');
+      L.circleMarker([h.lat, h.lon], hazardStyle(h)).bindPopup(popup).addTo(group);
+    }
+    hazardsLayer = group;
+    hazardsLayer.addTo(map);
+    $('hazards-attribution').textContent =
+      `Hazards: ${hazards.length} events nearby (USGS + NASA EONET)`;
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    $('hazards-attribution').textContent = `Hazards unavailable: ${err.message}`;
+  }
+}
+
+function hazardStyle(h) {
+  if (h.source === 'USGS') {
+    const mag = h.magnitude ?? 0;
+    const color = mag >= 6 ? '#b71c1c' : mag >= 4.5 ? '#e65100' : '#f9a825';
+    return { radius: 7, color, weight: 1, fillColor: color, fillOpacity: 0.5 };
+  }
+  return { radius: 6, color: '#6a1b9a', weight: 1, fillColor: '#6a1b9a', fillOpacity: 0.4 };
 }
 
 /** Render alert polygons on the map with click-to-inspect popups. */
@@ -2555,13 +3249,14 @@ function invalidateMapSize() {
 };
 __modules["js/main.js"] = function(exports, __require) {
   const { loadSettings, saveSettings, hasSavedSettings, MAX_FAVORITE_LOCATIONS, ThemeId } = __require("js/state.js");
-  const { searchLocations, fetchWeather } = __require("js/services/openMeteo.js");
+  const { searchLocations, fetchWeather, fetchAirQuality, fetchMarine, fetchFlood } = __require("js/services/openMeteo.js");
   const { detectCurrentLocation } = __require("js/services/geolocation.js");
   const { alertProviderFor } = __require("js/services/alerts/registry.js");
   const { radarProviderFor } = __require("js/services/radar/registry.js");
   const { UnitSystem, defaultUnitsForCountry } = __require("js/core/units.js");
   const { renderOverview } = __require("js/ui/overview.js");
   const { renderForecast } = __require("js/ui/forecast.js");
+  const { renderAirQuality, renderMarine, renderFlood } = __require("js/ui/extras.js");
   const { renderAlerts, notifyNewAlerts } = __require("js/ui/alerts.js");
   const { initMap, focusLocation, renderAlertAreas, invalidateMapSize } = __require("js/ui/map.js");
 /**
@@ -2584,10 +3279,12 @@ __modules["js/main.js"] = function(exports, __require) {
 
 
 
+
 const $ = (id) => document.getElementById(id);
 
 let settings = loadSettings();
 let snapshot = null;
+let extras = { airQuality: null, marine: null, flood: null };
 let alerts = [];
 const seenAlertIds = new Set();
 let refreshTimer = null;
@@ -2645,6 +3342,7 @@ async function refreshAll() {
     renderForecast(snapshot, settings.units);
     await focusLocation(loc, { signal });
     await refreshAlerts(loc, signal);
+    await refreshExtras(loc, signal);
     $('status-updated').textContent =
       `Updated ${new Date().toLocaleTimeString()} • ${loc.displayName}`;
     renderLocationsTable();
@@ -2652,6 +3350,32 @@ async function refreshAll() {
     if (err.name === 'AbortError') return;
     $('status-updated').textContent = `Error: ${err.message}`;
   }
+}
+
+/** Extras tab data — each source fails independently (allSettled). */
+async function refreshExtras(loc, signal) {
+  const [aq, marine, flood] = await Promise.allSettled([
+    fetchAirQuality(loc, signal),
+    fetchMarine(loc, signal),
+    fetchFlood(loc, signal),
+  ]);
+  if (signal.aborted) return;
+  extras = {
+    airQuality: aq.status === 'fulfilled' ? aq.value : null,
+    marine: marine.status === 'fulfilled' ? marine.value : null,
+    flood: flood.status === 'fulfilled' ? flood.value : null,
+  };
+  renderExtras(
+    aq.status === 'rejected' ? aq.reason?.message ?? 'error' : '',
+    marine.status === 'rejected' ? marine.reason?.message ?? 'error' : '',
+    flood.status === 'rejected' ? flood.reason?.message ?? 'error' : '',
+  );
+}
+
+function renderExtras(aqError = '', marineError = '', floodError = '') {
+  renderAirQuality(extras.airQuality, settings.units, aqError);
+  renderMarine(extras.marine, settings.units, marineError);
+  renderFlood(extras.flood, settings.units, floodError);
 }
 
 async function refreshAlerts(loc, signal) {
@@ -2693,6 +3417,7 @@ function bindUi() {
     saveSettings(settings);
     updateUnitsButton();
     if (snapshot) { renderOverview(snapshot, settings.units); renderForecast(snapshot, settings.units); }
+    renderExtras();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F5') { e.preventDefault(); refreshAll(); }

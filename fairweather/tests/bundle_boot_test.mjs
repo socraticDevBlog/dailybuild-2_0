@@ -55,9 +55,20 @@ const documentStub = {
 const fetchCalls = [];
 const forecastFixture = JSON.parse(
   readFileSync(new URL('./fixtures/openmeteo_toronto.json', import.meta.url), 'utf8'));
+const extrasFixtures = {
+  'air-quality-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_airquality_berlin.json', import.meta.url), 'utf8')),
+  'marine-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_marine_baltic.json', import.meta.url), 'utf8')),
+  'flood-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_flood_berlin.json', import.meta.url), 'utf8')),
+};
 const fetchStub = async (url) => {
   const u = String(url);
   fetchCalls.push(u);
+  for (const [host, fixture] of Object.entries(extrasFixtures)) {
+    if (u.includes(host)) return { ok: true, status: 200, json: async () => fixture };
+  }
   if (u.includes('api.open-meteo.com')) {
     return { ok: true, status: 200, json: async () => forecastFixture };
   }

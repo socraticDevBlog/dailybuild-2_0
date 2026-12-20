@@ -8,13 +8,14 @@
  */
 
 import { loadSettings, saveSettings, hasSavedSettings, MAX_FAVORITE_LOCATIONS, ThemeId } from './state.js';
-import { searchLocations, fetchWeather } from './services/openMeteo.js';
+import { searchLocations, fetchWeather, fetchAirQuality, fetchMarine, fetchFlood } from './services/openMeteo.js';
 import { detectCurrentLocation } from './services/geolocation.js';
 import { alertProviderFor } from './services/alerts/registry.js';
 import { radarProviderFor } from './services/radar/registry.js';
 import { UnitSystem, defaultUnitsForCountry } from './core/units.js';
 import { renderOverview } from './ui/overview.js';
 import { renderForecast } from './ui/forecast.js';
+import { renderAirQuality, renderMarine, renderFlood } from './ui/extras.js';
 import { renderAlerts, notifyNewAlerts } from './ui/alerts.js';
 import { initMap, focusLocation, renderAlertAreas, invalidateMapSize } from './ui/map.js';
 
@@ -22,6 +23,7 @@ const $ = (id) => document.getElementById(id);
 
 let settings = loadSettings();
 let snapshot = null;
+let extras = { airQuality: null, marine: null, flood: null };
 let alerts = [];
 const seenAlertIds = new Set();
 let refreshTimer = null;
@@ -79,6 +81,7 @@ async function refreshAll() {
     renderForecast(snapshot, settings.units);
     await focusLocation(loc, { signal });
     await refreshAlerts(loc, signal);
+    await refreshExtras(loc, signal);
     $('status-updated').textContent =
       `Updated ${new Date().toLocaleTimeString()} • ${loc.displayName}`;
     renderLocationsTable();
@@ -86,6 +89,32 @@ async function refreshAll() {
     if (err.name === 'AbortError') return;
     $('status-updated').textContent = `Error: ${err.message}`;
   }
+}
+
+/** Extras tab data — each source fails independently (allSettled). */
+async function refreshExtras(loc, signal) {
+  const [aq, marine, flood] = await Promise.allSettled([
+    fetchAirQuality(loc, signal),
+    fetchMarine(loc, signal),
+    fetchFlood(loc, signal),
+  ]);
+  if (signal.aborted) return;
+  extras = {
+    airQuality: aq.status === 'fulfilled' ? aq.value : null,
+    marine: marine.status === 'fulfilled' ? marine.value : null,
+    flood: flood.status === 'fulfilled' ? flood.value : null,
+  };
+  renderExtras(
+    aq.status === 'rejected' ? aq.reason?.message ?? 'error' : '',
+    marine.status === 'rejected' ? marine.reason?.message ?? 'error' : '',
+    flood.status === 'rejected' ? flood.reason?.message ?? 'error' : '',
+  );
+}
+
+function renderExtras(aqError = '', marineError = '', floodError = '') {
+  renderAirQuality(extras.airQuality, settings.units, aqError);
+  renderMarine(extras.marine, settings.units, marineError);
+  renderFlood(extras.flood, settings.units, floodError);
 }
 
 async function refreshAlerts(loc, signal) {
@@ -127,6 +156,7 @@ function bindUi() {
     saveSettings(settings);
     updateUnitsButton();
     if (snapshot) { renderOverview(snapshot, settings.units); renderForecast(snapshot, settings.units); }
+    renderExtras();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F5') { e.preventDefault(); refreshAll(); }

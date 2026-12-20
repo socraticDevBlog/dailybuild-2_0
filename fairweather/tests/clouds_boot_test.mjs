@@ -76,6 +76,14 @@ const fetchCalls = [];
 let gibsProbes = 0;
 const forecastFixture = JSON.parse(
   readFileSync(new URL('./fixtures/openmeteo_toronto.json', import.meta.url), 'utf8'));
+const extrasFixtures = {
+  'air-quality-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_airquality_berlin.json', import.meta.url), 'utf8')),
+  'marine-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_marine_baltic.json', import.meta.url), 'utf8')),
+  'flood-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_flood_berlin.json', import.meta.url), 'utf8')),
+};
 const fetchStub = async (url, opts) => {
   const u = String(url);
   fetchCalls.push({ url: u, method: opts?.method ?? 'GET' });
@@ -83,6 +91,9 @@ const fetchStub = async (url, opts) => {
     // Simulate imager latency: the first two probed frames don't exist yet.
     gibsProbes++;
     return { ok: gibsProbes >= 3 };
+  }
+  for (const [host, fixture] of Object.entries(extrasFixtures)) {
+    if (u.includes(host)) return { ok: true, status: 200, json: async () => fixture };
   }
   if (u.includes('api.open-meteo.com')) {
     return { ok: true, status: 200, json: async () => forecastFixture };
@@ -128,7 +139,7 @@ for (const fn of cloudsCheckbox.listeners) fn({ target: { checked: true } });
 await new Promise((r) => setTimeout(r, 150));
 
 const gibsCalls = fetchCalls.filter((c) => c.url.includes('gibs.earthdata.nasa.gov'));
-assert.equal(gibsCalls.length, 3, 'probes backwards past two missing frames');
+assert.equal(gibsCalls.length, 7, 'all candidate slots probed in parallel (2 missing frames simulated)');
 assert.ok(
   gibsCalls.every((c) => c.method === 'HEAD' && c.url.endsWith('/0/0/0.png')),
   'probing uses HEAD on the z0 tile',
@@ -143,11 +154,11 @@ assert.ok(cloudLayer, 'a cloud tile layer should be created');
 assert.ok(cloudLayer.url.includes('/{z}/{y}/{x}.png'), 'WMTS placeholder order');
 assert.match(cloudLayer.url, /\/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z\//, 'frame timestamp in URL');
 assert.equal(cloudLayer.opts.maxNativeZoom, 6);
-assert.equal(cloudLayer.zIndex, 1, 'clouds stack below radar (z 2)');
+assert.equal(cloudLayer.zIndex, 1, 'clouds stack below radar (z 3)');
 
 const radarLayer = tileLayers.find((l) => !l.url.includes('Clean_Infrared') && l.zIndex !== null);
 assert.ok(radarLayer, 'radar layer should exist');
-assert.equal(radarLayer.zIndex, 2, 'radar stacks above clouds');
+assert.equal(radarLayer.zIndex, 3, 'radar stacks above clouds and overlays');
 
 // ---- Simulate unchecking → layer removed, no new probes ----
 const probesBefore = gibsCalls.length;
@@ -159,5 +170,5 @@ assert.equal(
   'disabling clouds must not probe GIBS again',
 );
 
-console.log('clouds boot test: toggle on → GOES-East probe → layer at z 1 under radar z 2; toggle off → clean — PASS');
+console.log('clouds boot test: toggle on → GOES-East probe → layer at z 1 under radar z 3; toggle off → clean — PASS');
 console.log('\nCLOUDS BOOT TEST PASS');

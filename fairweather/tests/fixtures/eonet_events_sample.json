@@ -1,0 +1,109 @@
+{
+	"title": "EONET Events",
+	"description": "Natural events from EONET.",
+	"link": "https://eonet.gsfc.nasa.gov/api/v3/events",
+	"events": [
+		{
+			"id": "EONET_27297",
+			"title": "Prescribed Fire TPR Texas Point RX, Jefferson, Texas",
+            "description": null,
+			"link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27297",
+			"closed": null,
+				"categories": [
+					{
+					"id": "wildfires",
+					"title": "Wildfires"
+				}
+
+	    				],
+    			"sources": [
+					{
+					"id": "IRWIN",
+					"url": "https://irwin.doi.gov/observer/incidents/2026-TXTPR-000061"
+				}
+
+						
+			],
+					"geometry": [
+					{
+							"magnitudeValue": 2166.00,
+					"magnitudeUnit": "acres",
+					"date": "2026-12-15T16:30:00Z",
+					"type": "Point", 
+							"coordinates": [ -93.939825, 29.692123 ]
+							}
+
+						
+			]
+		},
+
+			{
+			"id": "EONET_27298",
+			"title": "Prescribed Fire TXBRR-HFR-FY26-RX-Austin Bayou, Brazoria, Texas",
+            "description": null,
+			"link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27298",
+			"closed": null,
+				"categories": [
+					{
+					"id": "wildfires",
+					"title": "Wildfires"
+				}
+
+	    				],
+    			"sources": [
+					{
+					"id": "IRWIN",
+					"url": "https://irwin.doi.gov/observer/incidents/2026-TXBRR-000011"
+				}
+
+						
+			],
+					"geometry": [
+					{
+							"magnitudeValue": 4739.00,
+					"magnitudeUnit": "acres",
+					"date": "2026-12-15T13:49:00Z",
+					"type": "Point", 
+							"coordinates": [ -95.566083, 28.91415 ]
+							}
+
+						
+			]
+		},
+
+			{
+			"id": "EONET_27299",
+			"title": "Prescribed Fire BRR Brood Pond RX, Matagorda, Texas",
+            "description": null,
+			"link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27299",
+			"closed": null,
+				"categories": [
+					{
+					"id": "wildfires",
+					"title": "Wildfires"
+				}
+
+	    				],
+    			"sources": [
+					{
+					"id": "IRWIN",
+					"url": "https://irwin.doi.gov/observer/incidents/2026-TXBRR-000020"
+				}
+
+						
+			],
+					"geometry": [
+					{
+							"magnitudeValue": 917.00,
+					"magnitudeUnit": "acres",
+					"date": "2026-12-15T13:49:00Z",
+					"type": "Point", 
+							"coordinates": [ -95.822778, 28.761167 ]
+							}
+
+						
+			]
+		}
+
+		]
+}

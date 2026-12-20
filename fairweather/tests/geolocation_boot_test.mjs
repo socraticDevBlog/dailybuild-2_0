@@ -52,6 +52,14 @@ const documentStub = {
 
 const forecastFixture = JSON.parse(
   readFileSync(new URL('./fixtures/openmeteo_toronto.json', import.meta.url), 'utf8'));
+const extrasFixtures = {
+  'air-quality-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_airquality_berlin.json', import.meta.url), 'utf8')),
+  'marine-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_marine_baltic.json', import.meta.url), 'utf8')),
+  'flood-api.open-meteo.com': JSON.parse(
+    readFileSync(new URL('./fixtures/openmeteo_flood_berlin.json', import.meta.url), 'utf8')),
+};
 const reverseFixtures = {
   '43.65333': JSON.parse(
     readFileSync(new URL('./fixtures/reverse_geocode_toronto.json', import.meta.url), 'utf8')),
@@ -68,6 +76,9 @@ function makeFetchStub(fetchCalls) {
       const fixture = reverseFixtures[lat];
       if (!fixture) throw new Error(`no reverse-geocode fixture for latitude ${lat}`);
       return { ok: true, status: 200, json: async () => fixture };
+    }
+    for (const [host, fixture] of Object.entries(extrasFixtures)) {
+      if (u.includes(host)) return { ok: true, status: 200, json: async () => fixture };
     }
     if (u.includes('api.open-meteo.com')) {
       return { ok: true, status: 200, json: async () => forecastFixture };

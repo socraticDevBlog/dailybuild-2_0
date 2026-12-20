@@ -6,10 +6,12 @@
 import { NullAlertProvider } from './types.js';
 import { NwsAlertProvider } from './nwsProvider.js';
 import { EcccAlertProvider } from './ecccProvider.js';
+import { DwdAlertProvider } from './dwdProvider.js';
 
 const providers = [
   new NwsAlertProvider(),   // US — NOAA/NWS api.weather.gov
   new EcccAlertProvider(),  // CA — ECCC MSC GeoMet api.weather.gc.ca
+  new DwdAlertProvider(),   // DE — DWD GeoServer maps.dwd.de
   // new BomAlertProvider(), // AU — future: Bureau of Meteorology
   // new MetOfficeProvider(),// UK — future: Met Office warnings feed
 ];

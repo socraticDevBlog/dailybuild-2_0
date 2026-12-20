@@ -3,9 +3,12 @@
  * Bright/cold areas are high cloud tops: the storm clouds where rain and
  * snow form. Rendered under the radar layer so both are visible together.
  *
+ * Also provides additional GIBS tile overlays (precipitation rate, snow
+ * cover) via GIBS_OVERLAYS / createGibsOverlayLayer().
+ *
  * Keyless, CORS: verified `Access-Control-Allow-Origin: *`.
- * Frames every 10 min, imagery lags real time ~20-30 min (probed backwards),
- * max native zoom 6 (clouds are large-scale; Leaflet upscales).
+ * Frames every 10 min (clouds) / 30 min (IMERG precipitation) / daily (snow);
+ * imagery lags real time (probed backwards in parallel); max native zoom 6-8.
  *
  * Tile URL (WMTS REST — note row/col order is {z}/{y}/{x}):
  *   https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/{layer}/default/{time}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png
@@ -47,15 +50,25 @@ export function satelliteForLongitude(lon) {
   return bestDist <= MAX_COVERAGE_DEG ? best : null;
 }
 
-/** 10-minute frame timestamps, newest first, rounded down from `now`. */
-export function timeSlots(now = new Date(), count = MAX_SLOTS_BACK + 1) {
+/** Frame timestamps, newest first, rounded down from `now` (default 10-min slots). */
+export function timeSlots(now = new Date(), count = MAX_SLOTS_BACK + 1, slotMinutes = SLOT_MINUTES) {
   const slot = new Date(now);
   slot.setUTCSeconds(0, 0);
-  slot.setUTCMinutes(Math.floor(slot.getUTCMinutes() / SLOT_MINUTES) * SLOT_MINUTES);
+  slot.setUTCMinutes(Math.floor(slot.getUTCMinutes() / slotMinutes) * slotMinutes);
   const slots = [];
   for (let i = 0; i < count; i++) {
-    slots.push(new Date(slot.getTime() - i * SLOT_MINUTES * 60000)
+    slots.push(new Date(slot.getTime() - i * slotMinutes * 60000)
       .toISOString().replace(/\.\d{3}Z$/, 'Z'));
+  }
+  return slots;
+}
+
+/** Daily frame dates (YYYY-MM-DD), newest first — for daily GIBS layers (snow cover). */
+export function dateSlots(now = new Date(), count = 21) {
+  const day = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const slots = [];
+  for (let i = 0; i < count; i++) {
+    slots.push(new Date(day - i * 86400000).toISOString().slice(0, 10));
   }
   return slots;
 }
@@ -66,22 +79,33 @@ export function tileUrl(layer, time, z, x, y) {
 }
 
 /**
- * Probe backwards from `now` (HEAD on the z0 tile) for the newest frame that
- * actually exists. Throws when no recent imagery is found.
+ * Probe candidate frames in parallel (HEAD on the z0 tile) and return the
+ * newest that actually exists. Throws when no recent imagery is found.
+ * Options: slotMinutes (frame cadence), maxSlotsBack (probe depth),
+ * dateOnly (daily layers use YYYY-MM-DD frames).
  */
-export async function findLatestImageryTime(layer, { signal, now, fetchFn } = {}) {
+export async function findLatestImageryTime(layer, {
+  signal, now, fetchFn,
+  slotMinutes = SLOT_MINUTES,
+  maxSlotsBack = MAX_SLOTS_BACK,
+  dateOnly = false,
+} = {}) {
   const doFetch = fetchFn ?? fetch;
-  for (const time of timeSlots(now)) {
-    let res;
+  const slots = dateOnly
+    ? dateSlots(now, maxSlotsBack + 1)
+    : timeSlots(now, maxSlotsBack + 1, slotMinutes);
+  const results = await Promise.all(slots.map(async (time) => {
     try {
-      res = await doFetch(tileUrl(layer, time, 0, 0, 0), { method: 'HEAD', signal });
+      const res = await doFetch(tileUrl(layer, time, 0, 0, 0), { method: 'HEAD', signal });
+      return res.ok ? time : null;
     } catch (err) {
       if (err.name === 'AbortError') throw err;
-      continue; // network hiccup — try an older frame
+      return null; // network hiccup — other probes may still succeed
     }
-    if (res.ok) return time;
-  }
-  throw new Error('no recent satellite imagery found');
+  }));
+  const found = results.find((t) => t !== null); // slots are newest-first
+  if (!found) throw new Error('no recent satellite imagery found');
+  return found;
 }
 
 /**
@@ -100,4 +124,48 @@ export async function createCloudLayer(L, longitude, { signal, now, fetchFn } = 
     attribution: `Clouds: NASA GIBS ${sat.id} (infrared)`,
   });
   return { layer, satellite: sat, time };
+}
+
+/**
+ * Additional global GIBS tile overlays (polar-orbiting, no satellite
+ * routing needed). IMERG precipitation lags several hours; MODIS snow
+ * cover is a daily product.
+ */
+export const GIBS_OVERLAYS = Object.freeze({
+  precip: {
+    layer: 'IMERG_Precipitation_Rate_30min',
+    slotMinutes: 30,
+    maxSlotsBack: 23,       // probe up to 12 h back (IMERG latency ~6 h)
+    maxNativeZoom: 6,
+    label: 'Precipitation rate',
+  },
+  snow: {
+    layer: 'MODIS_Terra_NDSI_Snow_Cover',
+    dateOnly: true,
+    maxSlotsBack: 20,       // probe up to 3 weeks back (daily product)
+    maxNativeZoom: 8,
+    label: 'Snow cover',
+  },
+});
+
+/**
+ * Build a Leaflet tile layer for a GIBS_OVERLAYS key ('precip' | 'snow').
+ * Returns { layer, time, label }. Throws on unknown key or no recent imagery.
+ */
+export async function createGibsOverlayLayer(L, key, { signal, now, fetchFn } = {}) {
+  const cfg = GIBS_OVERLAYS[key];
+  if (!cfg) throw new Error(`unknown GIBS overlay: ${key}`);
+  const time = await findLatestImageryTime(cfg.layer, {
+    signal, now, fetchFn,
+    slotMinutes: cfg.slotMinutes ?? SLOT_MINUTES,
+    maxSlotsBack: cfg.maxSlotsBack ?? MAX_SLOTS_BACK,
+    dateOnly: cfg.dateOnly ?? false,
+  });
+  const layer = L.tileLayer(tileUrl(cfg.layer, time, '{z}', '{x}', '{y}'), {
+    opacity: 0.55,
+    maxNativeZoom: cfg.maxNativeZoom ?? MAX_NATIVE_ZOOM,
+    maxZoom: 19,
+    attribution: `NASA GIBS ${cfg.label}`,
+  });
+  return { layer, time, label: cfg.label };
 }

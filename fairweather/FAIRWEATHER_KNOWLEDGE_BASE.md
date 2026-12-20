@@ -37,6 +37,7 @@ A native desktop weather client that aggregates free public weather data (Open-M
 - **Favorites**: Up to 20 saved locations (`kMaxFavoriteLocations = 20`)
 - **Default location**: Chicago, IL (60601) on first run
 - **Browser geolocation**: on first visit (no saved settings), the web app asks the browser for the user's position (`navigator.geolocation`), reverse-geocodes it via BigDataCloud (`api.bigdatacloud.net/data/reverse-geocode-client`, keyless, CORS `*`) and uses it as the default location; falls back to Chicago if unsupported/denied/timeout. Requires a secure context (HTTPS or localhost). Detected country also sets the default units: Celsius everywhere except Fahrenheit countries (US + territories, BS, BZ, KY, PW, LR, MM).
+- **Extras tab (web app)**: air quality (PM2.5/PM10/European+US AQI), marine (wave height/period/swell), and 7-day river discharge — Open-Meteo sibling APIs (`air-quality-api`, `marine-api`, `flood-api.open-meteo.com`), each failing independently
 - **All Locations tab**: Side-by-side comparison table of all saved locations
 
 ### 2.3 Multi-Day Forecast
@@ -65,6 +66,10 @@ Instant switching via toolbar button. All internal storage is metric (Celsius, k
 | **Radar (International)** | RainViewer (`api.rainviewer.com`) | Global radar tiles for non-US locations |
 | **Satellite** | IEM GOES-East | Visible 1km Web Mercator tiles, toggleable overlay |
 | **Clouds (web app)** | NASA GIBS (`gibs.earthdata.nasa.gov`) | Geostationary Clean Infrared overlay (bright = cold cloud tops where rain/snow forms); GOES-East/West/Himawari picked by location longitude, 10-min frames probed backwards (HEAD on z0 tile) for the latest published frame, max native zoom 6, rendered under the radar layer (z 1 vs radar z 2). Keyless, CORS `*`. No coverage for Europe/Africa/Middle East (no Meteosat on GIBS) |
+| **Precipitation / Snow overlays (web app)** | NASA GIBS | `IMERG_Precipitation_Rate_30min` (30-min frames, ~6 h latency, z 2) and `MODIS_Terra_NDSI_Snow_Cover` (daily, max native zoom 8); frames probed in parallel via HEAD on z0 |
+| **Aurora oval (web app)** | NOAA SWPC (`services.swpc.noaa.gov/json/ovation_aurora_latest.json`) | OVATION Prime aurora probability grid (~1°, 0-360 longitudes normalized), rendered as circle markers near the active location (≥10% within 25°) |
+| **Hazards (web app)** | USGS FDSN event API + NASA EONET | Earthquakes M2.5+ past 7 days in a ~10° bbox; EONET open events (wildfires/storms/volcanoes…) within 1500 km, circle markers with popups |
+| **Alerts (DE, web app)** | DWD GeoServer (`maps.dwd.de/geoserver/wfs`) | `dwd:Autowarn_Analyse` WFS 2.0 GetFeature (JSON); lat,lon axis order swapped to GeoJSON; bbox + point-in-polygon + expiry filtering like ECCC |
 | **Hurricane Tracker** | NHC (`nhc.noaa.gov`) | Active storms, forecast tracks, cones of uncertainty, watches/warnings, 7-day tropical outlooks |
 | **Severe/Tornado Tracker** | SPC + NWS | Day 1 Categorical & Tornado Probability outlooks, active Tornado/Severe T-storm/Flash Flood/Extreme Wind polygons |
 | **Ice/Winter Tracker** | WPC + NWS | Day 1 snow (≥4in) and ice (>0.25in) probability areas, Ice Storm/Winter Storm/Blizzard/Freezing Rain polygons |
