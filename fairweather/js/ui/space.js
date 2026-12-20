@@ -6,6 +6,7 @@
 
 import { calculateMoonInfo, moonEmoji } from '../core/moon.js';
 import { formatTemp, formatPressure, formatWindSpeed } from '../core/units.js';
+import { mutedNote } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,12 +20,9 @@ function statRow(grid, label, value) {
 export function renderMars(mars, units, error = '') {
   const content = $('mars-content');
   content.innerHTML = '';
-  if (error) {
-    content.innerHTML = `<p class="muted">Unavailable: ${error}</p>`;
-    return;
-  }
+  if (error) { content.appendChild(mutedNote(`Unavailable: ${error}`)); return; }
   if (!mars || !mars.sols.length) {
-    content.innerHTML = '<p class="muted">No Mars data.</p>';
+    content.appendChild(mutedNote('No Mars data.'));
     return;
   }
 
@@ -69,12 +67,9 @@ export function renderMars(mars, units, error = '') {
     content.appendChild(table);
   }
 
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent =
+  content.appendChild(mutedNote(
     'Real measurements from NASA\'s InSight lander (Elysium Planitia) — historical: ' +
-    'the mission ended December 2022. Source: NASA InSight Weather API (api.nasa.gov).';
-  content.appendChild(note);
+    'the mission ended December 2022. Source: NASA InSight Weather API (api.nasa.gov).'));
 }
 
 /** Moon card — local phase calculation; the Moon has no weather. */
@@ -101,10 +96,7 @@ export function renderMoon() {
   statRow(grid, 'Days to new moon', String(info.daysToNewMoon));
   content.appendChild(grid);
 
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent =
+  content.appendChild(mutedNote(
     'The Moon has no atmosphere — there is no weather. Phase and illumination ' +
-    'are computed locally from astronomical algorithms (no network source needed).';
-  content.appendChild(note);
+    'are computed locally from astronomical algorithms (no network source needed).'));
 }

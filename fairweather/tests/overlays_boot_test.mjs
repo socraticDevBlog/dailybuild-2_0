@@ -54,9 +54,25 @@ const elements = {
   'chk-hazards-layer': makeElement(),
 };
 
+// Mini DOM element so popup textContent can be asserted (popups are now
+// DOM elements, not HTML strings).
+class MiniElement {
+  constructor(tag) {
+    this.tagName = tag; this.children = []; this.className = ''; this.textContent = '';
+    this.value = ''; this._html = []; this.listeners = {};
+  }
+  set innerHTML(v) { this._html.push(String(v)); this.children = []; }
+  get innerHTML() { return this._html[this._html.length - 1] ?? ''; }
+  appendChild(c) { this.children.push(c); return c; }
+  append(...cs) { this.children.push(...cs); }
+  addEventListener(t, fn) { (this.listeners[t] ??= []).push(fn); }
+  querySelector() { return new MiniElement('div'); }
+  querySelectorAll() { return Array.from({ length: 5 }, () => new MiniElement('td')); }
+}
+
 const documentStub = {
   getElementById: (id) => elements[id] ?? deepStub(),
-  createElement: () => deepStub(),
+  createElement: (tag) => new MiniElement(tag),
   querySelector: () => deepStub(),
   querySelectorAll: () => deepStub(),
   addEventListener: () => {},
@@ -207,8 +223,8 @@ await new Promise((r) => setTimeout(r, 150));
 assert.equal(callsTo('services.swpc.noaa.gov').length, 1, 'SWPC aurora fetched');
 const auroraMarkers = circleMarkers.slice(markersBefore);
 assert.ok(auroraMarkers.length > 0, 'aurora circle markers created near Chicago');
-assert.ok(auroraMarkers.every((m) => m.popup?.includes('Aurora probability')),
-  'markers carry probability popups');
+assert.ok(auroraMarkers.every((m) => m.popup?.textContent?.includes('Aurora probability')),
+  'markers carry probability popups as DOM elements with textContent');
 console.log(`scenario 3 (aurora): SWPC fetched → ${auroraMarkers.length} markers — PASS`);
 
 // ---- 4. Overlay → off: no new probes ----

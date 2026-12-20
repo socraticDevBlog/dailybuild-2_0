@@ -84,9 +84,13 @@ export async function focusLocation(location, { signal } = {}) {
   lastLocation = location;
   map.setView([location.latitude, location.longitude], 7);
   if (marker) map.removeLayer(marker);
+  // Popup content as a DOM element with textContent — displayName originates
+  // from external geocoding services and must never be interpreted as HTML.
+  const popupEl = document.createElement('div');
+  popupEl.textContent = location.displayName;
   marker = L.marker([location.latitude, location.longitude])
     .addTo(map)
-    .bindPopup(location.displayName);
+    .bindPopup(popupEl);
   await refreshRadar(location.countryCode, signal);
   await refreshClouds(location, signal);
   await refreshOverlay(location, signal);
@@ -141,8 +145,12 @@ async function refreshOverlay(location, signal) {
       const pts = auroraPointsNear(aurora.points, location.latitude, location.longitude);
       const group = L.layerGroup();
       for (const p of pts) {
+        // DOM element + textContent; coerce the external value to a number.
+        const pct = Number(p.value);
+        const popupEl = document.createElement('div');
+        popupEl.textContent = `Aurora probability: ${Number.isFinite(pct) ? pct : 0}%`;
         L.circleMarker([p.lat, p.lon], auroraStyle(p.value))
-          .bindPopup(`Aurora probability: ${p.value}%`)
+          .bindPopup(popupEl)
           .addTo(group);
       }
       overlayLayer = group;
@@ -177,10 +185,13 @@ async function refreshHazards(location, signal) {
     const hazards = await fetchHazards(location.latitude, location.longitude, { signal });
     const group = L.layerGroup();
     for (const h of hazards) {
+      // Text is HTML-escaped; the link URL must additionally pass scheme
+      // validation — escaping alone does not stop javascript: URLs.
+      const link = safeExternalUrl(h.url);
       const popup = `<strong>${escapeHtml(h.title)}</strong><br>` +
         `${escapeHtml([h.category, h.magnitude !== null ? `${h.magnitude}${h.magnitudeUnit}` : ''].filter(Boolean).join(' • '))}<br>` +
         `<em>${escapeHtml(h.source)}</em>` +
-        (h.url ? `<br><a href="${escapeHtml(h.url)}" target="_blank" rel="noopener">Details</a>` : '');
+        (link ? `<br><a href="${escapeHtml(link)}" target="_blank" rel="noopener">Details</a>` : '');
       L.circleMarker([h.lat, h.lon], hazardStyle(h)).bindPopup(popup).addTo(group);
     }
     hazardsLayer = group;
@@ -222,6 +233,22 @@ export function renderAlertAreas(alerts) {
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (ch) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+/**
+ * Validate an external URL for use in a link href. Returns the normalized
+ * URL for http/https only, or null for anything else (javascript:, data:,
+ * protocol-relative, malformed, empty). Exported for unit tests.
+ */
+export function safeExternalUrl(url) {
+  if (typeof url !== 'string' || !url.trim()) return null;
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.href;
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function invalidateMapSize() {

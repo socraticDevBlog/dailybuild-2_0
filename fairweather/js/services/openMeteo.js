@@ -8,6 +8,12 @@
 
 import { isValidCoordinates } from '../core/geo.js';
 
+/** Coerce external numeric data — non-numeric values become the fallback. */
+function num(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
@@ -113,7 +119,7 @@ export function parseForecast(data, location) {
     snapshot.hourly.push({
       time: hTimes[i],
       temperatureC: h.temperature_2m?.[i] ?? 0,
-      precipProbability: h.precipitation_probability?.[i] ?? 0,
+      precipProbability: num(h.precipitation_probability?.[i]),
       weatherCode: h.weather_code?.[i] ?? -1,
       isDay: (h.is_day?.[i] ?? 1) !== 0,
     });
@@ -130,7 +136,7 @@ export function parseForecast(data, location) {
       sunriseIso: d.sunrise?.[i] ?? '',
       sunsetIso: d.sunset?.[i] ?? '',
       precipitationSumMm: d.precipitation_sum?.[i] ?? 0,
-      precipProbabilityMax: d.precipitation_probability_max?.[i] ?? 0,
+      precipProbabilityMax: num(d.precipitation_probability_max?.[i]),
       windSpeedMaxKmh: d.wind_speed_10m_max?.[i] ?? 0,
       uvIndexMax: d.uv_index_max?.[i] ?? 0,
     });

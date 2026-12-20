@@ -122,6 +122,14 @@ No changes to `main.js` or any view are needed. The same steps apply for the UK 
 | RainViewer (global) | `api.rainviewer.com/public/weather-maps.json` + tiles | `*` |
 | OpenStreetMap base | `tile.openstreetmap.org` | images via `<img>` |
 
+## Security & privacy notes
+
+- **XSS discipline**: all dynamic text from external APIs is rendered via `textContent` or HTML-escaped; popup content is built as DOM elements; external link URLs are scheme-validated (`http`/`https` only) by `safeExternalUrl()` in `js/ui/map.js`. Shared helper: `mutedNote()` in `js/ui/dom.js`. Regression tests: `tests/security_test.mjs`.
+- **Content-Security-Policy**: `_headers` files (repo root and `public/`) define a CSP for Netlify deploys — strict `script-src 'self'` for the multi-file app, relaxed `'unsafe-inline'` only for the standalone single-file bundle (which inlines all scripts/styles — documented tradeoff). `connect-src` is an explicit allowlist of every API host; `img-src` allows `https:` broadly because tile hosts are partly data-driven (RainViewer metadata). Only the `_headers` file inside the Netlify publish directory takes effect. **Validate after deploying**: check the browser console for CSP violations and adjust the allowlist if a provider is missing.
+- **NASA API key** (Mars weather, optional): stored in browser `localStorage` and therefore readable by any JavaScript running on the same origin. Use a free, low-privilege key from api.nasa.gov; for stronger credential protection, proxy the request through a backend.
+- **Geolocation privacy**: on first visit the browser may share your coordinates with third parties — BigDataCloud (reverse geocoding) and the regional weather/alert providers (Open-Meteo, NWS, ECCC, DWD) receive the location to serve forecast/alerts/radar. Denying the permission falls back to manual location search, which remains fully functional.
+- **No secrets in the repo**: the only API key in code is NASA's public `DEMO_KEY`; user keys never leave the browser except to api.nasa.gov.
+
 ## Scope & known limitations
 
 - **In scope (this increment)**: global search/forecast/favorites/units/themes, interactive map with region-aware radar, US + Canada alerts with map polygons, click-to-inspect, alert banner, desktop notifications, auto-refresh.

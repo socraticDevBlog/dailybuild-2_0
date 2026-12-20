@@ -1203,6 +1203,12 @@ __modules["js/services/openMeteo.js"] = function(exports, __require) {
 
 
 
+/** Coerce external numeric data — non-numeric values become the fallback. */
+function num(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
@@ -1308,7 +1314,7 @@ function parseForecast(data, location) {
     snapshot.hourly.push({
       time: hTimes[i],
       temperatureC: h.temperature_2m?.[i] ?? 0,
-      precipProbability: h.precipitation_probability?.[i] ?? 0,
+      precipProbability: num(h.precipitation_probability?.[i]),
       weatherCode: h.weather_code?.[i] ?? -1,
       isDay: (h.is_day?.[i] ?? 1) !== 0,
     });
@@ -1325,7 +1331,7 @@ function parseForecast(data, location) {
       sunriseIso: d.sunrise?.[i] ?? '',
       sunsetIso: d.sunset?.[i] ?? '',
       precipitationSumMm: d.precipitation_sum?.[i] ?? 0,
-      precipProbabilityMax: d.precipitation_probability_max?.[i] ?? 0,
+      precipProbabilityMax: num(d.precipitation_probability_max?.[i]),
       windSpeedMaxKmh: d.wind_speed_10m_max?.[i] ?? 0,
       uvIndexMax: d.uv_index_max?.[i] ?? 0,
     });
@@ -2497,13 +2503,31 @@ function renderForecast(snapshot, units) {
 
   Object.assign(exports, { renderForecast });
 };
+__modules["js/ui/dom.js"] = function(exports, __require) {
+/**
+ * Safe DOM helpers — dynamic text must always go through textContent,
+ * never innerHTML, because values originate from external APIs.
+ */
+
+/** Create a muted note paragraph with the message set via textContent. */
+function mutedNote(text) {
+  const p = document.createElement('p');
+  p.className = 'muted';
+  p.textContent = String(text ?? '');
+  return p;
+}
+
+  Object.assign(exports, { mutedNote });
+};
 __modules["js/ui/extras.js"] = function(exports, __require) {
   const { formatWaveHeight, formatDischarge } = __require("js/core/units.js");
+  const { mutedNote } = __require("js/ui/dom.js");
 /**
  * Extras tab — air quality, marine conditions, and river discharge
  * (Open-Meteo sibling APIs). Each renderer tolerates null data (inland
  * locations have no marine data, small rivers may have no discharge model).
  */
+
 
 
 
@@ -2569,9 +2593,9 @@ function renderMarine(marine, units, error = '') {
 function renderFlood(flood, units, error = '') {
   const content = $('flood-content');
   content.innerHTML = '';
-  if (error) { content.innerHTML = `<p class="muted">Unavailable: ${error}</p>`; return; }
+  if (error) { content.appendChild(mutedNote(`Unavailable: ${error}`)); return; }
   if (!flood || !flood.days.length) {
-    content.innerHTML = '<p class="muted">No river discharge data for this location.</p>';
+    content.appendChild(mutedNote('No river discharge data for this location.'));
     return;
   }
   const table = document.createElement('table');
@@ -2590,10 +2614,7 @@ function renderFlood(flood, units, error = '') {
     tbody.appendChild(tr);
   }
   content.appendChild(table);
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent = 'Modelled river discharge (GloFAS) — not a flood warning.';
-  content.appendChild(note);
+  content.appendChild(mutedNote('Modelled river discharge (GloFAS) — not a flood warning.'));
 }
 
   Object.assign(exports, { europeanAqiLabel, usAqiLabel, renderAirQuality, renderMarine, renderFlood });
@@ -2675,11 +2696,13 @@ async function fetchMarsWeather(apiKey = 'DEMO_KEY', { signal, fetchFn } = {}) {
 __modules["js/ui/space.js"] = function(exports, __require) {
   const { calculateMoonInfo, moonEmoji } = __require("js/core/moon.js");
   const { formatTemp, formatPressure, formatWindSpeed } = __require("js/core/units.js");
+  const { mutedNote } = __require("js/ui/dom.js");
 /**
  * Space tab — Mars weather (real NASA InSight measurements, historical)
  * and the Moon (phase from the local astronomical calculation; the Moon
  * has no atmosphere, hence no weather — labeled as such).
  */
+
 
 
 
@@ -2696,12 +2719,9 @@ function statRow(grid, label, value) {
 function renderMars(mars, units, error = '') {
   const content = $('mars-content');
   content.innerHTML = '';
-  if (error) {
-    content.innerHTML = `<p class="muted">Unavailable: ${error}</p>`;
-    return;
-  }
+  if (error) { content.appendChild(mutedNote(`Unavailable: ${error}`)); return; }
   if (!mars || !mars.sols.length) {
-    content.innerHTML = '<p class="muted">No Mars data.</p>';
+    content.appendChild(mutedNote('No Mars data.'));
     return;
   }
 
@@ -2746,12 +2766,9 @@ function renderMars(mars, units, error = '') {
     content.appendChild(table);
   }
 
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent =
+  content.appendChild(mutedNote(
     'Real measurements from NASA\'s InSight lander (Elysium Planitia) — historical: ' +
-    'the mission ended December 2022. Source: NASA InSight Weather API (api.nasa.gov).';
-  content.appendChild(note);
+    'the mission ended December 2022. Source: NASA InSight Weather API (api.nasa.gov).'));
 }
 
 /** Moon card — local phase calculation; the Moon has no weather. */
@@ -2778,12 +2795,9 @@ function renderMoon() {
   statRow(grid, 'Days to new moon', String(info.daysToNewMoon));
   content.appendChild(grid);
 
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent =
+  content.appendChild(mutedNote(
     'The Moon has no atmosphere — there is no weather. Phase and illumination ' +
-    'are computed locally from astronomical algorithms (no network source needed).';
-  content.appendChild(note);
+    'are computed locally from astronomical algorithms (no network source needed).'));
 }
 
   Object.assign(exports, { renderMars, renderMoon });
@@ -3308,9 +3322,13 @@ async function focusLocation(location, { signal } = {}) {
   lastLocation = location;
   map.setView([location.latitude, location.longitude], 7);
   if (marker) map.removeLayer(marker);
+  // Popup content as a DOM element with textContent — displayName originates
+  // from external geocoding services and must never be interpreted as HTML.
+  const popupEl = document.createElement('div');
+  popupEl.textContent = location.displayName;
   marker = L.marker([location.latitude, location.longitude])
     .addTo(map)
-    .bindPopup(location.displayName);
+    .bindPopup(popupEl);
   await refreshRadar(location.countryCode, signal);
   await refreshClouds(location, signal);
   await refreshOverlay(location, signal);
@@ -3365,8 +3383,12 @@ async function refreshOverlay(location, signal) {
       const pts = auroraPointsNear(aurora.points, location.latitude, location.longitude);
       const group = L.layerGroup();
       for (const p of pts) {
+        // DOM element + textContent; coerce the external value to a number.
+        const pct = Number(p.value);
+        const popupEl = document.createElement('div');
+        popupEl.textContent = `Aurora probability: ${Number.isFinite(pct) ? pct : 0}%`;
         L.circleMarker([p.lat, p.lon], auroraStyle(p.value))
-          .bindPopup(`Aurora probability: ${p.value}%`)
+          .bindPopup(popupEl)
           .addTo(group);
       }
       overlayLayer = group;
@@ -3401,10 +3423,13 @@ async function refreshHazards(location, signal) {
     const hazards = await fetchHazards(location.latitude, location.longitude, { signal });
     const group = L.layerGroup();
     for (const h of hazards) {
+      // Text is HTML-escaped; the link URL must additionally pass scheme
+      // validation — escaping alone does not stop javascript: URLs.
+      const link = safeExternalUrl(h.url);
       const popup = `<strong>${escapeHtml(h.title)}</strong><br>` +
         `${escapeHtml([h.category, h.magnitude !== null ? `${h.magnitude}${h.magnitudeUnit}` : ''].filter(Boolean).join(' • '))}<br>` +
         `<em>${escapeHtml(h.source)}</em>` +
-        (h.url ? `<br><a href="${escapeHtml(h.url)}" target="_blank" rel="noopener">Details</a>` : '');
+        (link ? `<br><a href="${escapeHtml(link)}" target="_blank" rel="noopener">Details</a>` : '');
       L.circleMarker([h.lat, h.lon], hazardStyle(h)).bindPopup(popup).addTo(group);
     }
     hazardsLayer = group;
@@ -3448,12 +3473,28 @@ function escapeHtml(s) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
+/**
+ * Validate an external URL for use in a link href. Returns the normalized
+ * URL for http/https only, or null for anything else (javascript:, data:,
+ * protocol-relative, malformed, empty). Exported for unit tests.
+ */
+function safeExternalUrl(url) {
+  if (typeof url !== 'string' || !url.trim()) return null;
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.href;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function invalidateMapSize() {
   // Leaflet needs a size recalc when its tab becomes visible.
   setTimeout(() => map?.invalidateSize(), 50);
 }
 
-  Object.assign(exports, { initMap, focusLocation, renderAlertAreas, invalidateMapSize });
+  Object.assign(exports, { initMap, focusLocation, renderAlertAreas, safeExternalUrl, invalidateMapSize });
 };
 __modules["js/main.js"] = function(exports, __require) {
   const { loadSettings, saveSettings, hasSavedSettings, MAX_FAVORITE_LOCATIONS, ThemeId } = __require("js/state.js");
@@ -3467,6 +3508,7 @@ __modules["js/main.js"] = function(exports, __require) {
   const { renderAirQuality, renderMarine, renderFlood } = __require("js/ui/extras.js");
   const { fetchMarsWeather } = __require("js/services/space.js");
   const { renderMars, renderMoon } = __require("js/ui/space.js");
+  const { mutedNote } = __require("js/ui/dom.js");
   const { renderAlerts, notifyNewAlerts } = __require("js/ui/alerts.js");
   const { initMap, focusLocation, renderAlertAreas, invalidateMapSize } = __require("js/ui/map.js");
 /**
@@ -3477,6 +3519,7 @@ __modules["js/main.js"] = function(exports, __require) {
  * (US/IEM, CA/ECCC WMS, global/RainViewer). All region-specific behavior is
  * routed through the registries — this file contains no region conditionals.
  */
+
 
 
 
@@ -3737,7 +3780,8 @@ async function runLocationSearch(query) {
       results.appendChild(btn);
     }
   } catch (err) {
-    results.innerHTML = `<p class="muted">Search failed: ${err.message}</p>`;
+    results.innerHTML = '';
+    results.appendChild(mutedNote(`Search failed: ${err.message}`));
   }
 }
 

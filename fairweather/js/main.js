@@ -18,6 +18,7 @@ import { renderForecast } from './ui/forecast.js';
 import { renderAirQuality, renderMarine, renderFlood } from './ui/extras.js';
 import { fetchMarsWeather } from './services/space.js';
 import { renderMars, renderMoon } from './ui/space.js';
+import { mutedNote } from './ui/dom.js';
 import { renderAlerts, notifyNewAlerts } from './ui/alerts.js';
 import { initMap, focusLocation, renderAlertAreas, invalidateMapSize } from './ui/map.js';
 
@@ -266,7 +267,8 @@ async function runLocationSearch(query) {
       results.appendChild(btn);
     }
   } catch (err) {
-    results.innerHTML = `<p class="muted">Search failed: ${err.message}</p>`;
+    results.innerHTML = '';
+    results.appendChild(mutedNote(`Search failed: ${err.message}`));
   }
 }
 

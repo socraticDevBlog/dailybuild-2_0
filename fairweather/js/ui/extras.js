@@ -5,6 +5,7 @@
  */
 
 import { formatWaveHeight, formatDischarge } from '../core/units.js';
+import { mutedNote } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -68,9 +69,9 @@ export function renderMarine(marine, units, error = '') {
 export function renderFlood(flood, units, error = '') {
   const content = $('flood-content');
   content.innerHTML = '';
-  if (error) { content.innerHTML = `<p class="muted">Unavailable: ${error}</p>`; return; }
+  if (error) { content.appendChild(mutedNote(`Unavailable: ${error}`)); return; }
   if (!flood || !flood.days.length) {
-    content.innerHTML = '<p class="muted">No river discharge data for this location.</p>';
+    content.appendChild(mutedNote('No river discharge data for this location.'));
     return;
   }
   const table = document.createElement('table');
@@ -89,8 +90,5 @@ export function renderFlood(flood, units, error = '') {
     tbody.appendChild(tr);
   }
   content.appendChild(table);
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent = 'Modelled river discharge (GloFAS) — not a flood warning.';
-  content.appendChild(note);
+  content.appendChild(mutedNote('Modelled river discharge (GloFAS) — not a flood warning.'));
 }

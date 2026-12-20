@@ -36,6 +36,7 @@ import { parseAurora, auroraPointsNear } from '../js/services/aurora.js';
 import { parseEonet, parseUsgs, distanceKm, fetchHazards } from '../js/services/hazards.js';
 import { europeanAqiLabel, usAqiLabel } from '../js/ui/extras.js';
 import { parseMarsWeather, fetchMarsWeather } from '../js/services/space.js';
+import { safeExternalUrl } from '../js/ui/map.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -592,4 +593,33 @@ test('fetchMarsWeather maps NASA API errors to helpful messages', async () => {
 
   const downFetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
   await assert.rejects(() => fetchMarsWeather('DEMO_KEY', { fetchFn: downFetch }), /HTTP 500/);
+});
+
+// ---------- Security: URL scheme validation & data coercion ----------
+
+test('safeExternalUrl allows only http/https URLs', () => {
+  assert.equal(safeExternalUrl('javascript:alert(1)'), null);
+  assert.equal(safeExternalUrl('JaVaScRiPt:alert(1)'), null, 'case-insensitive scheme');
+  assert.equal(safeExternalUrl('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(safeExternalUrl('vbscript:msgbox(1)'), null);
+  assert.equal(safeExternalUrl('//evil.com/x'), null, 'protocol-relative rejected');
+  assert.equal(safeExternalUrl('not a url'), null);
+  assert.equal(safeExternalUrl(''), null);
+  assert.equal(safeExternalUrl('   '), null);
+  assert.equal(safeExternalUrl(null), null);
+  assert.equal(safeExternalUrl(undefined), null);
+  assert.equal(safeExternalUrl(42), null, 'non-string rejected');
+  assert.equal(safeExternalUrl('https://example.com/event?a=1&b=2'), 'https://example.com/event?a=1&b=2');
+  assert.equal(safeExternalUrl('http://example.com'), 'http://example.com/');
+  assert.equal(safeExternalUrl('HTTPS://EXAMPLE.COM/Path'), 'https://example.com/Path', 'normalized');
+});
+
+test('parseForecast coerces non-numeric external values to 0', () => {
+  const data = JSON.parse(JSON.stringify(fixture('openmeteo_toronto.json')));
+  data.hourly.precipitation_probability[0] = '<img src=x onerror=alert(1)>';
+  data.daily.precipitation_probability_max[0] = 'javascript:alert(1)';
+  const snap = parseForecast(data, makeLocation({ name: 'X', latitude: 1, longitude: 2 }));
+  assert.equal(snap.hourly[0].precipProbability, 0, 'HTML payload coerced to 0');
+  assert.equal(snap.daily[0].precipProbabilityMax, 0, 'javascript: payload coerced to 0');
+  assert.equal(typeof snap.hourly[0].precipProbability, 'number');
 });
