@@ -1,0 +1,14 @@
+{
+  "name": "fairweather-web",
+  "version": "0.1.0",
+  "description": "Fairweather web port — global forecasts with regional alert/radar providers (US: NWS/IEM, CA: ECCC, global: RainViewer)",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/run_tests.mjs",
+    "test:integration": "node tests/integration_smoke.mjs",
+    "test:bundle": "node tests/bundle_boot_test.mjs",
+    "bundle": "node tools/build_bundle.mjs",
+    "start": "python3 -m http.server 8000"
+  }
+}
