@@ -122,6 +122,15 @@ No changes to `main.js` or any view are needed. The same steps apply for the UK 
 | RainViewer (global) | `api.rainviewer.com/public/weather-maps.json` + tiles | `*` |
 | OpenStreetMap base | `tile.openstreetmap.org` | images via `<img>` |
 
+## Deploying (Netlify)
+
+The repo-root `netlify.toml` removes dev-only files during the Netlify build
+(`fairweather/tests/`, `fairweather/tools/`, `fairweather/package.json`,
+`FAIRWEATHER_KNOWLEDGE_BASE.md`, root `package.json`/`package-lock.json` —
+~330 KB) so they never ship with the site. It deliberately does not set a
+publish directory — the dashboard setting (repo root) stays in effect.
+After pushing, verify the app still loads and `/fairweather/tests/` 404s.
+
 ## Security & privacy notes
 
 - **XSS discipline**: all dynamic text from external APIs is rendered via `textContent` or HTML-escaped; popup content is built as DOM elements; external link URLs are scheme-validated (`http`/`https` only) by `safeExternalUrl()` in `js/ui/map.js`. Shared helper: `mutedNote()` in `js/ui/dom.js`. Regression tests: `tests/security_test.mjs`.

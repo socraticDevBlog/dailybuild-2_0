@@ -1,0 +1,27 @@
+# Netlify deploy configuration for dailybuild.org.
+#
+# Purpose: keep dev-only files out of the published site. The build command
+# below deletes them from the fresh build clone before Netlify publishes,
+# so they never ship — the repo itself is untouched.
+#
+# The publish directory is intentionally NOT set in this file: it remains
+# whatever is configured in the Netlify dashboard (repo root today).
+# Only [build] command is overridden; all other dashboard settings apply.
+# `rm -rf` succeeds silently on missing paths, so branches without these
+# files (e.g. master) deploy unchanged.
+#
+# Excluded as dev-only (total ~330 KB):
+#   fairweather/tests/                  unit + boot tests, fixtures
+#   fairweather/tools/                  bundle builder (dev-time tool)
+#   fairweather/package.json            npm scripts (app never needs Node)
+#   fairweather/FAIRWEATHER_KNOWLEDGE_BASE.md   internal knowledge doc
+#   package.json, package-lock.json     repo-root npm manifests
+#
+# Kept deployed: index.html, fairweather.html (standalone bundle), js/, css/,
+# vendor/, README.md, LICENSE (MIT notice must ship with the code).
+#
+# After pushing, verify: the app still loads, and /fairweather/tests/
+# returns 404 on the deployed site.
+
+[build]
+  command = "rm -rf fairweather/tests fairweather/tools fairweather/package.json fairweather/FAIRWEATHER_KNOWLEDGE_BASE.md package.json package-lock.json"
