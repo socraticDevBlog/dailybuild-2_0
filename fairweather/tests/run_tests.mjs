@@ -26,6 +26,7 @@ import { parseEcccAlerts } from '../js/services/alerts/ecccProvider.js';
 import { alertProviderFor } from '../js/services/alerts/registry.js';
 import { radarProviderFor } from '../js/services/radar/registry.js';
 import { defaultSettings, MAX_FAVORITE_LOCATIONS } from '../js/state.js';
+import { parseReverseGeocode, detectCurrentLocation } from '../js/services/geolocation.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -251,4 +252,31 @@ test('default settings mirror the native app (Chicago, US units, max 20)', () =>
   assert.equal(s.units, UnitSystem.US);
   assert.equal(s.refreshIntervalMinutes, 15);
   assert.equal(MAX_FAVORITE_LOCATIONS, 20);
+});
+
+// ---------- Browser geolocation + reverse geocoding ----------
+
+test('reverse geocode parser maps BigDataCloud response to a Location', () => {
+  const loc = parseReverseGeocode(fixture('reverse_geocode_chicago.json'), 41.85003, -87.65005);
+  assert.equal(loc.name, 'Chicago');
+  assert.equal(loc.admin1, 'Illinois');
+  assert.equal(loc.countryCode, 'US');
+  assert.equal(loc.postalCode, '60608');
+  assert.equal(loc.latitude, 41.85003);
+  assert.equal(loc.longitude, -87.65005);
+  assert.equal(loc.displayName, 'Chicago, Illinois');
+  assert.equal(loc.isUS, true);
+  assert.ok(loc.id.includes('chicago'));
+});
+
+test('reverse geocode parser falls back when city/locality missing', () => {
+  const loc = parseReverseGeocode({ countryCode: 'aq', countryName: 'Antarctica' }, -77.85, 166.67);
+  assert.equal(loc.name, 'Current location');
+  assert.equal(loc.countryCode, 'AQ');
+  assert.equal(loc.displayName, 'Current location, AQ');
+});
+
+test('detectCurrentLocation resolves null when geolocation is unsupported', async () => {
+  // Node has no navigator.geolocation — same path as a non-secure context.
+  assert.equal(await detectCurrentLocation(), null);
 });

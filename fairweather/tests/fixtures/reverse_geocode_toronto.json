@@ -1,0 +1,132 @@
+{
+  "latitude": 43.65333,
+  "lookupSource": "coordinates",
+  "longitude": -79.38389,
+  "localityLanguageRequested": "en",
+  "continent": "North America",
+  "continentCode": "NA",
+  "countryName": "Canada",
+  "countryCode": "CA",
+  "principalSubdivision": "Ontario",
+  "principalSubdivisionCode": "CA-ON",
+  "city": "Toronto",
+  "locality": "Yonge-Bay Corridor",
+  "postcode": "M5G 2J5",
+  "plusCode": "87M2MJ38+8C",
+  "csdCode": "3520005",
+  "localityInfo": {
+    "administrative": [
+      {
+        "name": "Canada",
+        "description": "country in North America",
+        "isoName": "Canada",
+        "order": 2,
+        "adminLevel": 2,
+        "isoCode": "CA",
+        "wikidataId": "Q16",
+        "geonameId": 6251999
+      },
+      {
+        "name": "Ontario",
+        "description": "province of Canada",
+        "isoName": "Ontario",
+        "order": 8,
+        "adminLevel": 4,
+        "isoCode": "CA-ON",
+        "wikidataId": "Q1904",
+        "geonameId": 6093943
+      },
+      {
+        "name": "Toronto",
+        "description": "capital and largest city of the province of Ontario, Canada",
+        "order": 11,
+        "adminLevel": 6,
+        "wikidataId": "Q172",
+        "geonameId": 6167865
+      },
+      {
+        "name": "Old Toronto",
+        "description": "dissolved city and core of Toronto, Ontario, Canada",
+        "order": 12,
+        "adminLevel": 8,
+        "wikidataId": "Q919169",
+        "geonameId": 8436019
+      },
+      {
+        "name": "Spadina—Harbourfront",
+        "description": "federal electoral district in Ontario, Canada (Since 2025)",
+        "order": 13,
+        "adminLevel": 9,
+        "wikidataId": "Q16976871"
+      },
+      {
+        "name": "Yonge-Bay Corridor",
+        "order": 16,
+        "adminLevel": 10
+      }
+    ],
+    "informative": [
+      {
+        "name": "North America",
+        "description": "continent in the Americas",
+        "isoName": "North America",
+        "order": 1,
+        "isoCode": "NA",
+        "wikidataId": "Q49",
+        "geonameId": 6255149
+      },
+      {
+        "name": "America/Toronto",
+        "description": "time zone",
+        "order": 3
+      },
+      {
+        "name": "Central Lowlands",
+        "order": 4
+      },
+      {
+        "name": "Eastern Canada",
+        "order": 5
+      },
+      {
+        "name": "Central Canada",
+        "order": 6
+      },
+      {
+        "name": "M5G 2J5",
+        "description": "postal code",
+        "order": 7
+      },
+      {
+        "name": "Golden Horseshoe",
+        "description": "region of Ontario centered on Toronto and extending around western Lake Ontario",
+        "order": 9,
+        "wikidataId": "Q1535009"
+      },
+      {
+        "name": "Greater Toronto Area",
+        "description": "the largest metropolitan area in Canada, centered on Toronto, Ontario",
+        "order": 10,
+        "wikidataId": "Q1024624"
+      },
+      {
+        "name": "Downtown Toronto",
+        "description": "main central business district of Toronto, Ontario, Canada",
+        "order": 14,
+        "wikidataId": "Q2944796",
+        "geonameId": 6167863
+      },
+      {
+        "name": "University—Rosedale",
+        "description": "federal electoral district in Ontario, Canada (Since 2015)",
+        "order": 15,
+        "wikidataId": "Q16977089"
+      },
+      {
+        "name": "3520005",
+        "description": "CSD code",
+        "order": 17
+      }
+    ]
+  }
+}

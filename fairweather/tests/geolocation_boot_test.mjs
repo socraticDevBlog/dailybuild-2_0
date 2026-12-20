@@ -1,0 +1,171 @@
+/**
+ * Boot test for the first-run browser-geolocation path.
+ *
+ * Executes the bundled app in a Node vm with a stubbed navigator.geolocation
+ * and a fetch stub answering the BigDataCloud reverse-geocode endpoint:
+ *   1. permission GRANTED (Toronto) — the app must reverse-geocode, persist the
+ *      detected location, and route alerts via the detected country code (ECCC).
+ *   2. permission DENIED — the app must fall back to the default location
+ *      (Chicago/NWS) without persisting anything.
+ *
+ * Run: node tests/geolocation_boot_test.mjs
+ */
+
+import assert from 'node:assert/strict';
+import { readFileSync, unlinkSync } from 'node:fs';
+import vm from 'node:vm';
+import { buildBundle } from '../tools/build_bundle.mjs';
+
+// ---- Build the bundle and extract the app script ----
+const { outAbs } = buildBundle({ out: 'tests/.tmp_geo_bundle.html' });
+const html = readFileSync(outAbs, 'utf8');
+unlinkSync(outAbs);
+const appScript = html.slice(
+  html.indexOf('/*APP-BUNDLE-START*/'), html.indexOf('/*APP-BUNDLE-END*/'));
+
+// ---- Stubs ----
+function deepStub() {
+  const fn = function () { return proxy; };
+  const proxy = new Proxy(fn, {
+    get(_t, prop) {
+      if (prop === Symbol.toPrimitive) return () => '';
+      if (prop === 'then') return undefined;
+      return proxy;
+    },
+    apply() { return proxy; },
+    set() { return true; },
+    has() { return false; },
+  });
+  return proxy;
+}
+
+const documentStub = {
+  getElementById: () => deepStub(),
+  createElement: () => deepStub(),
+  querySelector: () => deepStub(),
+  querySelectorAll: () => deepStub(),
+  addEventListener: () => {},
+  documentElement: { dataset: {} },
+};
+
+const forecastFixture = JSON.parse(
+  readFileSync(new URL('./fixtures/openmeteo_toronto.json', import.meta.url), 'utf8'));
+const reverseFixture = JSON.parse(
+  readFileSync(new URL('./fixtures/reverse_geocode_toronto.json', import.meta.url), 'utf8'));
+
+function makeFetchStub(fetchCalls) {
+  return async (url) => {
+    const u = String(url);
+    fetchCalls.push(u);
+    if (u.includes('bigdatacloud.net')) {
+      return { ok: true, status: 200, json: async () => reverseFixture };
+    }
+    if (u.includes('api.open-meteo.com')) {
+      return { ok: true, status: 200, json: async () => forecastFixture };
+    }
+    if (u.includes('api.weather.gov') || u.includes('api.weather.gc.ca')) {
+      return { ok: true, status: 200, json: async () => ({ features: [] }) };
+    }
+    if (u.includes('rainviewer')) {
+      return { ok: true, status: 200, json: async () => ({
+        host: 'https://tilecache.rainviewer.com',
+        radar: { past: [{ path: '/v2/radar/000', time: 1 }] },
+      }) };
+    }
+    throw new Error(`unexpected fetch in geo boot test: ${u}`);
+  };
+}
+
+/**
+ * Run the bundle in a fresh vm.
+ * @param {{geolocation?: object}} opts navigator.geolocation stub (omit → unsupported)
+ */
+async function runBoot(opts) {
+  const fetchCalls = [];
+  const savedSettings = [];
+  const sandbox = {
+    console,
+    document: documentStub,
+    window: {},
+    localStorage: {
+      getItem: () => null, // first visit — no saved settings
+      setItem: (_k, v) => savedSettings.push(JSON.parse(v)),
+      removeItem: () => {},
+    },
+    L: deepStub(),
+    fetch: makeFetchStub(fetchCalls),
+    alert: () => {},
+    location: { reload: () => {} },
+    setInterval: () => 0,
+    clearInterval: () => {},
+    setTimeout,
+    clearTimeout,
+    crypto,
+    URL,
+    URLSearchParams,
+    AbortController,
+  };
+  if (opts.geolocation) sandbox.navigator = { geolocation: opts.geolocation };
+  vm.createContext(sandbox);
+  vm.runInContext(appScript, sandbox, { filename: 'fairweather-bundle.js' });
+  await new Promise((r) => setTimeout(r, 150));
+  return { fetchCalls, savedSettings };
+}
+
+// ---- Scenario 1: permission granted (Toronto) ----
+{
+  const { fetchCalls, savedSettings } = await runBoot({
+    geolocation: {
+      getCurrentPosition: (success) => success({
+        coords: { latitude: 43.65333, longitude: -79.38389 },
+      }),
+    },
+  });
+
+  assert.ok(
+    fetchCalls.some((u) => u.includes('bigdatacloud.net/data/reverse-geocode-client')),
+    'first run should reverse-geocode the browser position',
+  );
+  assert.ok(
+    fetchCalls.some((u) => u.includes('api.open-meteo.com/v1/forecast') && u.includes('latitude=43.65333')),
+    'forecast should be fetched for the DETECTED location, not the default',
+  );
+  assert.ok(
+    fetchCalls.some((u) => u.includes('api.weather.gc.ca')),
+    'detected countryCode CA should route alerts to ECCC',
+  );
+  assert.ok(
+    !fetchCalls.some((u) => u.includes('api.weather.gov')),
+    'detected CA location must NOT hit the NWS provider',
+  );
+  assert.equal(savedSettings.length, 1, 'detected location should be persisted');
+  assert.equal(savedSettings[0].locations[0].name, 'Toronto');
+  assert.equal(savedSettings[0].locations[0].countryCode, 'CA');
+  console.log('scenario 1 (granted): detected Toronto, routed to ECCC, persisted — PASS');
+}
+
+// ---- Scenario 2: permission denied ----
+{
+  const { fetchCalls, savedSettings } = await runBoot({
+    geolocation: {
+      getCurrentPosition: (_success, error) => error({ code: 1, message: 'denied' }),
+    },
+  });
+
+  assert.ok(
+    !fetchCalls.some((u) => u.includes('bigdatacloud.net')),
+    'denied permission must not trigger reverse geocoding',
+  );
+  assert.ok(
+    fetchCalls.some((u) => u.includes('api.open-meteo.com/v1/forecast') && u.includes('latitude=41.85003')),
+    'denied permission should fall back to the default location (Chicago)',
+  );
+  assert.ok(
+    fetchCalls.some((u) => u.includes('api.weather.gov')),
+    'fallback Chicago should route alerts to NWS',
+  );
+  assert.equal(savedSettings.length, 0, 'denied permission must not persist settings');
+  console.log('scenario 2 (denied): fell back to Chicago/NWS, nothing persisted — PASS');
+}
+
+console.log('\nGEOLOCATION BOOT TEST PASS');

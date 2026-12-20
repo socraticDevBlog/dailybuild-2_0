@@ -36,6 +36,7 @@ A native desktop weather client that aggregates free public weather data (Open-M
 - **ZIP Fallback**: Zippopotam.us (`api.zippopotam.us/us/{zip}`) when Open-Meteo returns no results for US ZIPs
 - **Favorites**: Up to 20 saved locations (`kMaxFavoriteLocations = 20`)
 - **Default location**: Chicago, IL (60601) on first run
+- **Browser geolocation**: on first visit (no saved settings), the web app asks the browser for the user's position (`navigator.geolocation`), reverse-geocodes it via BigDataCloud (`api.bigdatacloud.net/data/reverse-geocode-client`, keyless, CORS `*`) and uses it as the default location; falls back to Chicago if unsupported/denied/timeout. Requires a secure context (HTTPS or localhost).
 - **All Locations tab**: Side-by-side comparison table of all saved locations
 
 ### 2.3 Multi-Day Forecast

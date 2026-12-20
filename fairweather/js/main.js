@@ -7,8 +7,9 @@
  * routed through the registries — this file contains no region conditionals.
  */
 
-import { loadSettings, saveSettings, MAX_FAVORITE_LOCATIONS, ThemeId } from './state.js';
+import { loadSettings, saveSettings, hasSavedSettings, MAX_FAVORITE_LOCATIONS, ThemeId } from './state.js';
 import { searchLocations, fetchWeather } from './services/openMeteo.js';
+import { detectCurrentLocation } from './services/geolocation.js';
 import { alertProviderFor } from './services/alerts/registry.js';
 import { radarProviderFor } from './services/radar/registry.js';
 import { UnitSystem } from './core/units.js';
@@ -32,8 +33,27 @@ initMap();
 applyTheme();
 rebuildLocationSelect();
 bindUi();
-refreshAll();
-restartRefreshTimer();
+if (hasSavedSettings()) {
+  refreshAll();
+  restartRefreshTimer();
+} else {
+  // First visit — ask the browser for the user's location; fall back to the
+  // default location if unsupported, denied, or timed out.
+  bootWithCurrentLocation();
+}
+
+async function bootWithCurrentLocation() {
+  $('status-updated').textContent = 'Detecting your location…';
+  const loc = await detectCurrentLocation();
+  if (loc) {
+    settings.locations = [loc];
+    settings.activeLocationIndex = 0;
+    saveSettings(settings);
+    rebuildLocationSelect();
+  }
+  refreshAll();
+  restartRefreshTimer();
+}
 
 function activeLocation() {
   return settings.locations[settings.activeLocationIndex];

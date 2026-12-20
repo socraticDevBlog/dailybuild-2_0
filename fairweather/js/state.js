@@ -36,6 +36,15 @@ export function defaultSettings() {
   };
 }
 
+/** True when settings were previously saved (i.e. this is not a first visit). */
+export function hasSavedSettings() {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);

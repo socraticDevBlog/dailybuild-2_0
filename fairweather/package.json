@@ -8,6 +8,7 @@
     "test": "node --test tests/run_tests.mjs",
     "test:integration": "node tests/integration_smoke.mjs",
     "test:bundle": "node tests/bundle_boot_test.mjs",
+    "test:geo": "node tests/geolocation_boot_test.mjs",
     "bundle": "node tools/build_bundle.mjs",
     "start": "python3 -m http.server 8000"
   }

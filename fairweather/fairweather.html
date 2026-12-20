@@ -1278,6 +1278,15 @@ function defaultSettings() {
   };
 }
 
+/** True when settings were previously saved (i.e. this is not a first visit). */
+function hasSavedSettings() {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -1303,7 +1312,84 @@ function saveSettings(settings) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
 }
 
-  Object.assign(exports, { MAX_FAVORITE_LOCATIONS, ThemeId, defaultSettings, loadSettings, saveSettings });
+  Object.assign(exports, { MAX_FAVORITE_LOCATIONS, ThemeId, defaultSettings, hasSavedSettings, loadSettings, saveSettings });
+};
+__modules["js/services/geolocation.js"] = function(exports, __require) {
+  const { isValidCoordinates } = __require("js/core/geo.js");
+  const { makeLocation } = __require("js/services/openMeteo.js");
+/**
+ * Browser geolocation — picks up the user's position via the W3C Geolocation
+ * API (navigator.geolocation) and resolves it to a Location through
+ * BigDataCloud's keyless reverse-geocode-client endpoint.
+ * CORS: verified `Access-Control-Allow-Origin: *` on the endpoint.
+ * Requires a secure context (HTTPS or localhost); resolves null when
+ * unsupported, denied, or timed out — the caller falls back to defaults.
+ */
+
+
+
+
+const REVERSE_GEOCODE_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
+
+/**
+ * Pure parser — unit-testable against fixtures.
+ * Maps a BigDataCloud reverse-geocode response onto the app's Location shape
+ * (same shaping as makeLocation in openMeteo.js).
+ */
+function parseReverseGeocode(data, latitude, longitude) {
+  return makeLocation({
+    name: data.city || data.locality || 'Current location',
+    admin1: data.principalSubdivision ?? '',
+    country: data.countryName ?? '',
+    country_code: data.countryCode ?? '',
+    postcodes: data.postcode ? [data.postcode] : [],
+    latitude,
+    longitude,
+  });
+}
+
+/** Reverse-geocode lat/lon to a Location. Throws on HTTP/parse failure. */
+async function reverseGeocode(latitude, longitude, signal) {
+  const url = new URL(REVERSE_GEOCODE_URL);
+  url.search = new URLSearchParams({
+    latitude: latitude.toFixed(5),
+    longitude: longitude.toFixed(5),
+    localityLanguage: 'en',
+  });
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Reverse geocoding failed: HTTP ${res.status}`);
+  return parseReverseGeocode(await res.json(), latitude, longitude);
+}
+
+/**
+ * Detect the user's current location. Resolves to a Location, or null when
+ * geolocation is unsupported/denied/timeout or the coordinates are invalid.
+ * If reverse geocoding fails but the position is known, resolves to a
+ * coordinate-only "Current location" (regional alerts/radar fall back to the
+ * global providers via the registries).
+ */
+function detectCurrentLocation(options = {}) {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        if (!isValidCoordinates(latitude, longitude)) { resolve(null); return; }
+        try {
+          resolve(await reverseGeocode(latitude, longitude));
+        } catch {
+          resolve(makeLocation({ name: 'Current location', latitude, longitude }));
+        }
+      },
+      () => resolve(null), // denied, unavailable, or timeout
+      { timeout: 10000, maximumAge: 300000, ...options },
+    );
+  });
+}
+
+  Object.assign(exports, { parseReverseGeocode, reverseGeocode, detectCurrentLocation });
 };
 __modules["js/services/alerts/types.js"] = function(exports, __require) {
 /**
@@ -2298,8 +2384,9 @@ function invalidateMapSize() {
   Object.assign(exports, { initMap, focusLocation, renderAlertAreas, invalidateMapSize });
 };
 __modules["js/main.js"] = function(exports, __require) {
-  const { loadSettings, saveSettings, MAX_FAVORITE_LOCATIONS, ThemeId } = __require("js/state.js");
+  const { loadSettings, saveSettings, hasSavedSettings, MAX_FAVORITE_LOCATIONS, ThemeId } = __require("js/state.js");
   const { searchLocations, fetchWeather } = __require("js/services/openMeteo.js");
+  const { detectCurrentLocation } = __require("js/services/geolocation.js");
   const { alertProviderFor } = __require("js/services/alerts/registry.js");
   const { radarProviderFor } = __require("js/services/radar/registry.js");
   const { UnitSystem } = __require("js/core/units.js");
@@ -2326,6 +2413,7 @@ __modules["js/main.js"] = function(exports, __require) {
 
 
 
+
 const $ = (id) => document.getElementById(id);
 
 let settings = loadSettings();
@@ -2341,8 +2429,27 @@ initMap();
 applyTheme();
 rebuildLocationSelect();
 bindUi();
-refreshAll();
-restartRefreshTimer();
+if (hasSavedSettings()) {
+  refreshAll();
+  restartRefreshTimer();
+} else {
+  // First visit — ask the browser for the user's location; fall back to the
+  // default location if unsupported, denied, or timed out.
+  bootWithCurrentLocation();
+}
+
+async function bootWithCurrentLocation() {
+  $('status-updated').textContent = 'Detecting your location…';
+  const loc = await detectCurrentLocation();
+  if (loc) {
+    settings.locations = [loc];
+    settings.activeLocationIndex = 0;
+    saveSettings(settings);
+    rebuildLocationSelect();
+  }
+  refreshAll();
+  restartRefreshTimer();
+}
 
 function activeLocation() {
   return settings.locations[settings.activeLocationIndex];

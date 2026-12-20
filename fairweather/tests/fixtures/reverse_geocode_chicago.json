@@ -1,0 +1,118 @@
+{
+  "latitude": 41.85003,
+  "lookupSource": "coordinates",
+  "longitude": -87.65005,
+  "localityLanguageRequested": "en",
+  "continent": "North America",
+  "continentCode": "NA",
+  "countryName": "United States of America",
+  "countryCode": "US",
+  "principalSubdivision": "Illinois",
+  "principalSubdivisionCode": "US-IL",
+  "city": "Chicago",
+  "locality": "Chicago",
+  "postcode": "60608",
+  "plusCode": "86HJV82X+2X",
+  "fips": {
+    "state": "17",
+    "county": "031",
+    "countySubdivision": "14000",
+    "place": "14000"
+  },
+  "localityInfo": {
+    "administrative": [
+      {
+        "name": "United States of America",
+        "description": "country in North America",
+        "isoName": "United States of America",
+        "order": 2,
+        "adminLevel": 2,
+        "isoCode": "US",
+        "wikidataId": "Q30",
+        "geonameId": 6252001
+      },
+      {
+        "name": "Illinois",
+        "description": "state of the United States of America",
+        "isoName": "Illinois",
+        "order": 6,
+        "adminLevel": 4,
+        "isoCode": "US-IL",
+        "wikidataId": "Q1204",
+        "geonameId": 4896861
+      },
+      {
+        "name": "Cook County",
+        "description": "county in Illinois, United States",
+        "order": 7,
+        "adminLevel": 6,
+        "wikidataId": "Q108418",
+        "geonameId": 4888671
+      },
+      {
+        "name": "Chicago",
+        "description": "city and county seat of Cook County, and largest city in State of Illinois, United States of America",
+        "order": 10,
+        "adminLevel": 8,
+        "wikidataId": "Q1297",
+        "geonameId": 4887398
+      },
+      {
+        "name": "West Chicago Township",
+        "description": "former township in Cook County, Illinois",
+        "order": 11,
+        "adminLevel": 7,
+        "wikidataId": "Q85815001"
+      },
+      {
+        "name": "Lower West Side",
+        "description": "community area in Chicago, Illinois, United States",
+        "order": 13,
+        "adminLevel": 10,
+        "wikidataId": "Q3264397",
+        "geonameId": 4900611
+      }
+    ],
+    "informative": [
+      {
+        "name": "North America",
+        "description": "continent in the Americas",
+        "isoName": "North America",
+        "order": 1,
+        "isoCode": "NA",
+        "wikidataId": "Q49",
+        "geonameId": 6255149
+      },
+      {
+        "name": "contiguous United States",
+        "description": "the 48 states of the United States (all but Alaska and Hawaii) and the District of Columbia",
+        "order": 3,
+        "wikidataId": "Q578170"
+      },
+      {
+        "name": "America/Chicago",
+        "description": "time zone",
+        "order": 4
+      },
+      {
+        "name": "Central Lowlands",
+        "order": 5
+      },
+      {
+        "name": "17-14000",
+        "description": "FIPS code",
+        "order": 8
+      },
+      {
+        "name": "17-031-14000",
+        "description": "FIPS code",
+        "order": 9
+      },
+      {
+        "name": "60608",
+        "description": "postal code",
+        "order": 12
+      }
+    ]
+  }
+}
