@@ -115,6 +115,8 @@ tr.active-location { font-weight: 700; }
   border-top: 1px solid var(--border); background: var(--card);
   position: sticky; bottom: 0;
 }
+.statusbar a { color: inherit; text-decoration: underline; }
+.statusbar a:hover { color: var(--accent); }
 
 dialog {
   border: 1px solid var(--border); border-radius: 10px;
