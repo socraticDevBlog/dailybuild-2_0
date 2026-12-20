@@ -1,11 +1,12 @@
 /**
- * Boot test for the infrared cloud overlay (NASA GIBS).
+ * Boot test for the infrared cloud overlay (NASA GIBS), enabled by default.
  *
- * Executes the bundled app in a Node vm, then simulates checking the
- * "Clouds (infrared)" checkbox on the Map tab. Asserts the app probes GIBS
- * for the latest frame, picks the right satellite for the active location's
- * longitude (default Chicago → GOES-East), and stacks the cloud layer below
- * radar via setZIndex.
+ * Executes the bundled app in a Node vm with a fetch stub answering GIBS
+ * frame probes (first two candidate frames simulated missing). Asserts:
+ *   1. boot — clouds load automatically (GOES-East for default Chicago,
+ *      layer at z 1 under radar z 3);
+ *   2. unchecking the checkbox — layer removed, no new probes;
+ *   3. re-checking — probes again, layer recreated.
  *
  * Run: node tests/clouds_boot_test.mjs
  */
@@ -127,19 +128,9 @@ vm.createContext(sandbox);
 vm.runInContext(appScript, sandbox, { filename: 'fairweather-bundle.js' });
 await new Promise((r) => setTimeout(r, 150));
 
-// ---- Boot: clouds off by default → no GIBS traffic ----
-assert.ok(
-  !fetchCalls.some((c) => c.url.includes('gibs.earthdata.nasa.gov')),
-  'clouds must be off by default (no GIBS fetches at boot)',
-);
-assert.equal(cloudsCheckbox.listeners.length, 1, 'clouds checkbox is wired');
-
-// ---- Simulate checking the "Clouds (infrared)" checkbox ----
-for (const fn of cloudsCheckbox.listeners) fn({ target: { checked: true } });
-await new Promise((r) => setTimeout(r, 150));
-
+// ---- Boot: clouds ON by default → GIBS probes during the first refresh ----
 const gibsCalls = fetchCalls.filter((c) => c.url.includes('gibs.earthdata.nasa.gov'));
-assert.equal(gibsCalls.length, 7, 'all candidate slots probed in parallel (2 missing frames simulated)');
+assert.equal(gibsCalls.length, 7, 'clouds enabled by default: all candidate slots probed in parallel (2 missing frames simulated)');
 assert.ok(
   gibsCalls.every((c) => c.method === 'HEAD' && c.url.endsWith('/0/0/0.png')),
   'probing uses HEAD on the z0 tile',
@@ -148,9 +139,10 @@ assert.ok(
   gibsCalls.some((c) => c.url.includes('GOES-East_ABI_Band13_Clean_Infrared')),
   'default location (Chicago) should pick GOES-East',
 );
+assert.equal(cloudsCheckbox.listeners.length, 1, 'clouds checkbox is wired');
 
 const cloudLayer = tileLayers.find((l) => l.url.includes('Clean_Infrared'));
-assert.ok(cloudLayer, 'a cloud tile layer should be created');
+assert.ok(cloudLayer, 'a cloud tile layer should be created at boot');
 assert.ok(cloudLayer.url.includes('/{z}/{y}/{x}.png'), 'WMTS placeholder order');
 assert.match(cloudLayer.url, /\/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z\//, 'frame timestamp in URL');
 assert.equal(cloudLayer.opts.maxNativeZoom, 6);
@@ -170,5 +162,18 @@ assert.equal(
   'disabling clouds must not probe GIBS again',
 );
 
-console.log('clouds boot test: toggle on → GOES-East probe → layer at z 1 under radar z 3; toggle off → clean — PASS');
+// ---- Simulate re-checking → probes again, layer recreated ----
+for (const fn of cloudsCheckbox.listeners) fn({ target: { checked: true } });
+await new Promise((r) => setTimeout(r, 150));
+assert.equal(
+  fetchCalls.filter((c) => c.url.includes('gibs.earthdata.nasa.gov')).length,
+  probesBefore + 7,
+  're-enabling clouds probes GIBS again',
+);
+assert.ok(
+  tileLayers.filter((l) => l.url.includes('Clean_Infrared')).length >= 2,
+  'cloud layer recreated on re-enable',
+);
+
+console.log('clouds boot test: ON by default at boot (GOES-East, z 1 under radar z 3); off → clean; on → re-probes — PASS');
 console.log('\nCLOUDS BOOT TEST PASS');

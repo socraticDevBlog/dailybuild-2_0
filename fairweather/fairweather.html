@@ -910,7 +910,7 @@ dialog label { display: block; margin: 10px 0; }
           </select>
         </label>
         <label><input type="checkbox" id="chk-alerts-layer" checked> Alert areas</label>
-        <label><input type="checkbox" id="chk-clouds-layer"> Clouds (infrared)</label>
+        <label><input type="checkbox" id="chk-clouds-layer" checked> Clouds (infrared)</label>
         <label>Overlay:
           <select id="overlay-source">
             <option value="off">Off</option>
@@ -3046,7 +3046,7 @@ let currentProviderId = null;
 let radarOverride = 'auto';
 let lastCountryCode = '';
 let lastLocation = null;
-let cloudsEnabled = false;
+let cloudsEnabled = true; // matches the checked checkbox in index.html
 let overlayChoice = 'off';
 let hazardsEnabled = false;
 

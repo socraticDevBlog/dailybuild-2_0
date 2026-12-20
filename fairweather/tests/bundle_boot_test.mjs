@@ -66,6 +66,9 @@ const extrasFixtures = {
 const fetchStub = async (url) => {
   const u = String(url);
   fetchCalls.push(u);
+  if (u.includes('gibs.earthdata.nasa.gov')) {
+    return { ok: true }; // HEAD frame probes — clouds are enabled by default
+  }
   for (const [host, fixture] of Object.entries(extrasFixtures)) {
     if (u.includes(host)) return { ok: true, status: 200, json: async () => fixture };
   }

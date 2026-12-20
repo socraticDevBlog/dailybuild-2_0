@@ -3,7 +3,8 @@
  * and the natural-hazards layer (USGS + EONET).
  *
  * Executes the bundled app in a Node vm, then simulates:
- *   1. boot — overlays/hazards off by default (no GIBS/SWPC/USGS/EONET traffic)
+ *   1. boot — clouds ON by default (GIBS probes), but extra overlays and
+ *      hazards off (no SWPC/USGS/EONET traffic)
  *   2. overlay dropdown → 'precip' — probes GIBS IMERG, tile layer at z 2
  *   3. overlay dropdown → 'aurora' — fetches SWPC, creates circle markers
  *   4. overlay dropdown → 'off' — no new probes
@@ -163,14 +164,17 @@ await new Promise((r) => setTimeout(r, 150));
 
 const callsTo = (substr) => fetchCalls.filter((c) => c.url.includes(substr));
 
-// ---- 1. Boot: everything off by default ----
-assert.equal(callsTo('gibs.earthdata.nasa.gov').length, 0, 'no GIBS probes at boot');
+// ---- 1. Boot: clouds on by default; extra overlays/hazards off ----
+assert.ok(callsTo('gibs.earthdata.nasa.gov').length > 0,
+  'clouds enabled by default probe GIBS at boot');
+assert.ok(tileLayers.some((l) => l.url.includes('Clean_Infrared')),
+  'cloud layer created at boot');
 assert.equal(callsTo('services.swpc.noaa.gov').length, 0, 'no SWPC fetch at boot');
 assert.equal(callsTo('earthquake.usgs.gov').length, 0, 'no USGS fetch at boot');
 assert.equal(callsTo('eonet.gsfc.nasa.gov').length, 0, 'no EONET fetch at boot');
 assert.equal(elements['overlay-source'].listeners.length, 1, 'overlay dropdown wired');
 assert.equal(elements['chk-hazards-layer'].listeners.length, 1, 'hazards checkbox wired');
-console.log('scenario 1 (boot): overlays and hazards off by default — PASS');
+console.log('scenario 1 (boot): clouds on by default; extra overlays and hazards off — PASS');
 
 // ---- 2. Overlay → precipitation (GIBS IMERG) ----
 elements['overlay-source'].value = 'precip';

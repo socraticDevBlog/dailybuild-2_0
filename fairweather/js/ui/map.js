@@ -30,7 +30,7 @@ let currentProviderId = null;
 let radarOverride = 'auto';
 let lastCountryCode = '';
 let lastLocation = null;
-let cloudsEnabled = false;
+let cloudsEnabled = true; // matches the checked checkbox in index.html
 let overlayChoice = 'off';
 let hazardsEnabled = false;
 

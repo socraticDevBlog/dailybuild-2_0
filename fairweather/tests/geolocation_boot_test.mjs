@@ -71,6 +71,9 @@ function makeFetchStub(fetchCalls) {
   return async (url) => {
     const u = String(url);
     fetchCalls.push(u);
+    if (u.includes('gibs.earthdata.nasa.gov')) {
+      return { ok: true }; // HEAD frame probes — clouds are enabled by default
+    }
     if (u.includes('bigdatacloud.net')) {
       const lat = new URL(u).searchParams.get('latitude');
       const fixture = reverseFixtures[lat];
