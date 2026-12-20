@@ -16,6 +16,8 @@ import { UnitSystem, defaultUnitsForCountry } from './core/units.js';
 import { renderOverview } from './ui/overview.js';
 import { renderForecast } from './ui/forecast.js';
 import { renderAirQuality, renderMarine, renderFlood } from './ui/extras.js';
+import { fetchMarsWeather } from './services/space.js';
+import { renderMars, renderMoon } from './ui/space.js';
 import { renderAlerts, notifyNewAlerts } from './ui/alerts.js';
 import { initMap, focusLocation, renderAlertAreas, invalidateMapSize } from './ui/map.js';
 
@@ -24,6 +26,7 @@ const $ = (id) => document.getElementById(id);
 let settings = loadSettings();
 let snapshot = null;
 let extras = { airQuality: null, marine: null, flood: null };
+let mars = null;
 let alerts = [];
 const seenAlertIds = new Set();
 let refreshTimer = null;
@@ -82,6 +85,7 @@ async function refreshAll() {
     await focusLocation(loc, { signal });
     await refreshAlerts(loc, signal);
     await refreshExtras(loc, signal);
+    await refreshSpace(signal);
     $('status-updated').textContent =
       `Updated ${new Date().toLocaleTimeString()} • ${loc.displayName}`;
     renderLocationsTable();
@@ -115,6 +119,18 @@ function renderExtras(aqError = '', marineError = '', floodError = '') {
   renderAirQuality(extras.airQuality, settings.units, aqError);
   renderMarine(extras.marine, settings.units, marineError);
   renderFlood(extras.flood, settings.units, floodError);
+}
+
+/** Space tab — Mars (NASA InSight, fails independently) + Moon (local calc). */
+async function refreshSpace(signal) {
+  renderMoon();
+  try {
+    mars = await fetchMarsWeather(settings.nasaApiKey || 'DEMO_KEY', { signal });
+    renderMars(mars, settings.units);
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    renderMars(null, settings.units, err.message);
+  }
 }
 
 async function refreshAlerts(loc, signal) {
@@ -157,6 +173,7 @@ function bindUi() {
     updateUnitsButton();
     if (snapshot) { renderOverview(snapshot, settings.units); renderForecast(snapshot, settings.units); }
     renderExtras();
+    if (mars) renderMars(mars, settings.units);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F5') { e.preventDefault(); refreshAll(); }
@@ -179,6 +196,7 @@ function bindUi() {
     $('settings-theme').value = settings.theme;
     $('settings-refresh').value = settings.refreshIntervalMinutes;
     $('settings-notifications').checked = settings.notificationsEnabled;
+    $('settings-nasa-key').value = settings.nasaApiKey ?? '';
     $('settings-dialog').showModal();
   });
   $('btn-close-settings').addEventListener('click', () => $('settings-dialog').close());
@@ -186,9 +204,11 @@ function bindUi() {
     settings.theme = $('settings-theme').value;
     settings.refreshIntervalMinutes = Math.min(240, Math.max(1, Number($('settings-refresh').value) || 15));
     settings.notificationsEnabled = $('settings-notifications').checked;
+    settings.nasaApiKey = $('settings-nasa-key').value.trim();
     saveSettings(settings);
     applyTheme();
     restartRefreshTimer();
+    refreshSpace(); // re-fetch Mars with the (possibly new) API key
     $('settings-dialog').close();
   });
 

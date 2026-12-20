@@ -35,6 +35,7 @@ import {
 import { parseAurora, auroraPointsNear } from '../js/services/aurora.js';
 import { parseEonet, parseUsgs, distanceKm, fetchHazards } from '../js/services/hazards.js';
 import { europeanAqiLabel, usAqiLabel } from '../js/ui/extras.js';
+import { parseMarsWeather, fetchMarsWeather } from '../js/services/space.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -547,4 +548,48 @@ test('fetchHazards combines sources, each failing independently', async () => {
   // EONET events beyond the radius are filtered out.
   const far = await fetchHazards(-30, 120, { fetchFn });
   assert.ok(far.every((h) => h.source === 'USGS'), 'distant EONET events excluded');
+});
+
+// ---------- Space: Mars (NASA InSight) ----------
+
+test('Mars weather parser maps InSight sols, newest first', () => {
+  const mars = parseMarsWeather(fixture('nasa_insight_mars.json'));
+  assert.equal(mars.sols.length, 3);
+  assert.equal(mars.sols[0].sol, '681', 'newest sol first');
+  const latest = mars.sols[0];
+  assert.equal(latest.season, 'fall');
+  assert.ok(Math.abs(latest.tempC.av - (-62.434)) < 0.001, 'air temp avg °C');
+  assert.ok(latest.tempC.mn < latest.tempC.av && latest.tempC.av < latest.tempC.mx);
+  assert.ok(Math.abs(latest.pressurePa.av - 743.55) < 0.01, 'pressure Pa');
+  assert.ok(latest.windMs.av > 0, 'wind speed m/s');
+  assert.equal(latest.windDir, 'WNW', 'most common wind direction');
+  assert.ok(latest.firstUtc.includes('2020-10-25'));
+});
+
+test('Mars weather parser tolerates missing instruments and bad input', () => {
+  const partial = parseMarsWeather({ sol_keys: ['5'], '5': { First_UTC: '2021-01-01T00:00:00Z' } });
+  assert.equal(partial.sols.length, 1);
+  assert.equal(partial.sols[0].tempC, null);
+  assert.equal(partial.sols[0].windDir, null);
+  assert.throws(() => parseMarsWeather(null), /Could not parse/);
+  assert.throws(() => parseMarsWeather({ sol_keys: [] }), /No Mars sols/);
+});
+
+test('fetchMarsWeather maps NASA API errors to helpful messages', async () => {
+  const fixtureData = fixture('nasa_insight_mars.json');
+  const okFetch = async () => ({ ok: true, status: 200, json: async () => fixtureData });
+  const mars = await fetchMarsWeather('DEMO_KEY', { fetchFn: okFetch });
+  assert.equal(mars.sols.length, 3);
+
+  const keyFetch = async (url) => {
+    assert.ok(String(url).includes('api_key=MY_KEY'), 'api key passed through');
+    return { ok: false, status: 403, json: async () => ({}) };
+  };
+  await assert.rejects(() => fetchMarsWeather('MY_KEY', { fetchFn: keyFetch }), /API key missing or invalid/);
+
+  const limitedFetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
+  await assert.rejects(() => fetchMarsWeather('DEMO_KEY', { fetchFn: limitedFetch }), /rate limit/);
+
+  const downFetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+  await assert.rejects(() => fetchMarsWeather('DEMO_KEY', { fetchFn: downFetch }), /HTTP 500/);
 });

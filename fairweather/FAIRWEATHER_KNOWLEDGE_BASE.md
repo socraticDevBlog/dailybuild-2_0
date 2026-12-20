@@ -38,6 +38,7 @@ A native desktop weather client that aggregates free public weather data (Open-M
 - **Default location**: Chicago, IL (60601) on first run
 - **Browser geolocation**: on first visit (no saved settings), the web app asks the browser for the user's position (`navigator.geolocation`), reverse-geocodes it via BigDataCloud (`api.bigdatacloud.net/data/reverse-geocode-client`, keyless, CORS `*`) and uses it as the default location; falls back to Chicago if unsupported/denied/timeout. Requires a secure context (HTTPS or localhost). Detected country also sets the default units: Celsius everywhere except Fahrenheit countries (US + territories, BS, BZ, KY, PW, LR, MM).
 - **Extras tab (web app)**: air quality (PM2.5/PM10/European+US AQI), marine (wave height/period/swell), and 7-day river discharge — Open-Meteo sibling APIs (`air-quality-api`, `marine-api`, `flood-api.open-meteo.com`), each failing independently
+- **Space tab (web app)**: Mars weather from the real NASA InSight API (`api.nasa.gov/insight_weather`, keyless CORS `*`, api_key required — DEMO_KEY default, user key in Preferences; per-sol temp/pressure/wind/season, **historical** — mission ended Dec 2022); Moon phase/illumination from the local `core/moon.js` calculation, labeled "no atmosphere — no weather" (no fake data for bodies without weather)
 - **All Locations tab**: Side-by-side comparison table of all saved locations
 
 ### 2.3 Multi-Day Forecast

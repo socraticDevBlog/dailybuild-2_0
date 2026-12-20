@@ -108,12 +108,17 @@ const extrasFixtures = {
   'marine-api.open-meteo.com': fixture('openmeteo_marine_baltic.json'),
   'flood-api.open-meteo.com': fixture('openmeteo_flood_berlin.json'),
 };
+const insightFixture = JSON.parse(
+  readFileSync(new URL('./fixtures/nasa_insight_mars.json', import.meta.url), 'utf8'));
 
 const fetchCalls = [];
 let gibsProbes = 0;
 const fetchStub = async (url, opts) => {
   const u = String(url);
   fetchCalls.push({ url: u, method: opts?.method ?? 'GET' });
+  if (u.includes('api.nasa.gov')) {
+    return { ok: true, status: 200, json: async () => insightFixture };
+  }
   if (u.includes('gibs.earthdata.nasa.gov')) {
     gibsProbes++; // simulate latency: first two probed frames don't exist
     return { ok: gibsProbes >= 3 };

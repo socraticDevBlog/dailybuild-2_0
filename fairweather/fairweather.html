@@ -831,6 +831,7 @@ dialog label { display: block; margin: 10px 0; }
     <button data-tab="extras">Extras</button>
     <button data-tab="map">Map</button>
     <button data-tab="alerts">Alerts <span id="alerts-count" class="badge" hidden></span></button>
+    <button data-tab="space">Space</button>
     <button data-tab="locations">Locations</button>
   </nav>
 
@@ -936,6 +937,19 @@ dialog label { display: block; margin: 10px 0; }
       </div>
     </section>
 
+    <section id="tab-space" class="tab-panel">
+      <div class="row">
+        <div class="card">
+          <h3>Mars Weather</h3>
+          <div id="mars-content"><p class="muted">Waiting for data…</p></div>
+        </div>
+        <div class="card">
+          <h3>The Moon</h3>
+          <div id="moon-space-content"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-locations" class="tab-panel">
       <div class="card">
         <h3>Saved Locations <span id="locations-count" class="muted"></span></h3>
@@ -950,7 +964,7 @@ dialog label { display: block; margin: 10px 0; }
 
   <footer class="statusbar">
     <span id="status-updated">Ready</span>
-    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • DWD • IEM • RainViewer • NASA GIBS/EONET • NOAA SWPC • USGS • © OpenStreetMap contributors</span>
+    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • DWD • IEM • RainViewer • NASA GIBS/EONET/InSight • NOAA SWPC • USGS • © OpenStreetMap contributors</span>
   </footer>
 
   <!-- Add-location dialog -->
@@ -977,6 +991,9 @@ dialog label { display: block; margin: 10px 0; }
       <input type="number" id="settings-refresh" min="1" max="240">
     </label>
     <label><input type="checkbox" id="settings-notifications"> Desktop notifications for new alerts</label>
+    <label>NASA API key (for Mars weather; free at api.nasa.gov — leave blank for DEMO_KEY):
+      <input type="text" id="settings-nasa-key" placeholder="DEMO_KEY" autocomplete="off">
+    </label>
     <div class="dialog-actions">
       <button id="btn-save-settings">Save</button>
       <button id="btn-close-settings">Cancel</button>
@@ -1435,6 +1452,7 @@ function defaultSettings() {
     refreshIntervalMinutes: 15,
     theme: ThemeId.MIDNIGHT_SLATE,
     notificationsEnabled: true,
+    nasaApiKey: '', // blank → DEMO_KEY (rate-limited) for the Mars weather feed
   };
 }
 
@@ -2580,6 +2598,196 @@ function renderFlood(flood, units, error = '') {
 
   Object.assign(exports, { europeanAqiLabel, usAqiLabel, renderAirQuality, renderMarine, renderFlood });
 };
+__modules["js/services/space.js"] = function(exports, __require) {
+/**
+ * Extraterrestrial data — real sources only, honestly labeled.
+ *
+ * Mars: NASA InSight lander weather (APSS instrument, Elysium Planitia).
+ *   Endpoint: https://api.nasa.gov/insight_weather/?feedtype=json&ver=1.0&api_key=...
+ *   Verified live (2026-12-20): HTTP 200, CORS `Access-Control-Allow-Origin: *`.
+ *   Per-sol measurements: AT (air temp °C av/mn/mx), PRE (pressure Pa),
+ *   HWS (wind speed m/s), WD (wind direction, most_common compass point),
+ *   Season, First_UTC/Last_UTC. HISTORICAL — the InSight mission ended
+ *   December 2022; the feed is frozen at the final sols. Requires an
+ *   api_key (DEMO_KEY works, rate-limited; free keys at api.nasa.gov).
+ *
+ * Moon: no atmosphere → no weather. Phase/illumination comes from the
+ *   local astronomical calculation in core/moon.js (no network needed).
+ */
+
+const INSIGHT_URL = 'https://api.nasa.gov/insight_weather/';
+
+/**
+ * Pure parser — unit-testable against fixtures.
+ * Maps the sol-keyed InSight response to a normalized shape, newest sol first:
+ * { sols: [{ sol, firstUtc, lastUtc, season, tempC: {av,mn,mx} | null,
+ *            pressurePa: {av,mn,mx} | null, windMs: {av,mn,mx} | null,
+ *            windDir: string | null }] }
+ */
+function parseMarsWeather(data) {
+  if (!data || typeof data !== 'object') throw new Error('Could not parse Mars weather response.');
+  const solKeys = Array.isArray(data.sol_keys) ? data.sol_keys : Object.keys(data).filter((k) => /^\d+$/.test(k));
+  const sols = [];
+  for (const key of [...solKeys].sort((a, b) => Number(b) - Number(a))) {
+    const s = data[key];
+    if (!s || typeof s !== 'object') continue;
+    sols.push({
+      sol: key,
+      firstUtc: s.First_UTC ?? null,
+      lastUtc: s.Last_UTC ?? null,
+      season: s.Season ?? '',
+      tempC: s.AT ? { av: s.AT.av ?? null, mn: s.AT.mn ?? null, mx: s.AT.mx ?? null } : null,
+      pressurePa: s.PRE ? { av: s.PRE.av ?? null, mn: s.PRE.mn ?? null, mx: s.PRE.mx ?? null } : null,
+      windMs: s.HWS ? { av: s.HWS.av ?? null, mn: s.HWS.mn ?? null, mx: s.HWS.mx ?? null } : null,
+      windDir: s.WD?.most_common?.compass_point ?? null,
+    });
+  }
+  if (!sols.length) throw new Error('No Mars sols in response.');
+  return { sols };
+}
+
+/**
+ * Fetch Mars weather from the NASA InSight API.
+ * @param {string} apiKey NASA API key — 'DEMO_KEY' works but is rate-limited
+ * @param {{signal?: AbortSignal, fetchFn?: Function}} [opts]
+ */
+async function fetchMarsWeather(apiKey = 'DEMO_KEY', { signal, fetchFn } = {}) {
+  const doFetch = fetchFn ?? fetch;
+  const url = new URL(INSIGHT_URL);
+  url.search = new URLSearchParams({
+    feedtype: 'json',
+    ver: '1.0',
+    api_key: apiKey || 'DEMO_KEY',
+  });
+  const res = await doFetch(url, { signal });
+  if (res.status === 403) {
+    throw new Error('NASA API key missing or invalid — add your own key in Preferences (free at api.nasa.gov).');
+  }
+  if (res.status === 429) {
+    throw new Error('NASA API rate limit reached (DEMO_KEY is shared per IP) — add your own key in Preferences.');
+  }
+  if (!res.ok) throw new Error(`Mars weather unavailable: HTTP ${res.status}`);
+  return parseMarsWeather(await res.json());
+}
+
+  Object.assign(exports, { parseMarsWeather, fetchMarsWeather });
+};
+__modules["js/ui/space.js"] = function(exports, __require) {
+  const { calculateMoonInfo, moonEmoji } = __require("js/core/moon.js");
+  const { formatTemp, formatPressure, formatWindSpeed } = __require("js/core/units.js");
+/**
+ * Space tab — Mars weather (real NASA InSight measurements, historical)
+ * and the Moon (phase from the local astronomical calculation; the Moon
+ * has no atmosphere, hence no weather — labeled as such).
+ */
+
+
+
+
+const $ = (id) => document.getElementById(id);
+
+function statRow(grid, label, value) {
+  const k = document.createElement('span'); k.className = 'k'; k.textContent = label;
+  const v = document.createElement('span'); v.textContent = value;
+  grid.append(k, v);
+}
+
+/** Mars card — latest sol stats + recent-sols table. */
+function renderMars(mars, units, error = '') {
+  const content = $('mars-content');
+  content.innerHTML = '';
+  if (error) {
+    content.innerHTML = `<p class="muted">Unavailable: ${error}</p>`;
+    return;
+  }
+  if (!mars || !mars.sols.length) {
+    content.innerHTML = '<p class="muted">No Mars data.</p>';
+    return;
+  }
+
+  const latest = mars.sols[0];
+  const grid = document.createElement('div');
+  grid.className = 'stats-grid';
+  const t = latest.tempC;
+  statRow(grid, 'Sol', latest.sol);
+  statRow(grid, 'Season (northern)', latest.season || '--');
+  statRow(grid, 'Air temp (avg)',
+    t && t.av !== null ? formatTemp(t.av, units) : '--');
+  statRow(grid, 'Air temp (min / max)',
+    t && t.mn !== null && t.mx !== null
+      ? `${formatTemp(t.mn, units)} / ${formatTemp(t.mx, units)}` : '--');
+  statRow(grid, 'Pressure (avg)',
+    latest.pressurePa && latest.pressurePa.av !== null
+      ? formatPressure(latest.pressurePa.av / 100, units) : '--');
+  statRow(grid, 'Wind (avg)',
+    latest.windMs && latest.windMs.av !== null
+      ? formatWindSpeed(latest.windMs.av * 3.6, units) : '--');
+  statRow(grid, 'Wind direction', latest.windDir ?? '--');
+  statRow(grid, 'Measured (UTC)', latest.firstUtc ? latest.firstUtc.slice(0, 10) : '--');
+  content.appendChild(grid);
+
+  if (mars.sols.length > 1) {
+    const table = document.createElement('table');
+    table.innerHTML =
+      '<thead><tr><th>Sol</th><th>Temp avg</th><th>Pressure</th><th>Wind</th></tr></thead><tbody></tbody>';
+    const tbody = table.querySelector('tbody');
+    for (const s of mars.sols) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td></td><td></td><td></td><td></td>';
+      const cells = tr.querySelectorAll('td');
+      cells[0].textContent = s.sol;
+      cells[1].textContent = s.tempC && s.tempC.av !== null ? formatTemp(s.tempC.av, units) : '--';
+      cells[2].textContent = s.pressurePa && s.pressurePa.av !== null
+        ? formatPressure(s.pressurePa.av / 100, units) : '--';
+      cells[3].textContent = s.windMs && s.windMs.av !== null
+        ? formatWindSpeed(s.windMs.av * 3.6, units) : '--';
+      tbody.appendChild(tr);
+    }
+    content.appendChild(table);
+  }
+
+  const note = document.createElement('p');
+  note.className = 'muted';
+  note.textContent =
+    'Real measurements from NASA\'s InSight lander (Elysium Planitia) — historical: ' +
+    'the mission ended December 2022. Source: NASA InSight Weather API (api.nasa.gov).';
+  content.appendChild(note);
+}
+
+/** Moon card — local phase calculation; the Moon has no weather. */
+function renderMoon() {
+  const content = $('moon-space-content');
+  content.innerHTML = '';
+  const info = calculateMoonInfo(new Date());
+
+  const row = document.createElement('div');
+  row.className = 'moon-row';
+  const icon = document.createElement('span');
+  icon.className = 'moon-icon';
+  icon.textContent = moonEmoji(info.phaseFraction);
+  const text = document.createElement('span');
+  text.textContent =
+    `${info.phaseName} — ${info.illuminationPercent.toFixed(1)}% illuminated ` +
+    `(moon age ${info.ageDays.toFixed(1)} days)`;
+  row.append(icon, text);
+  content.appendChild(row);
+
+  const grid = document.createElement('div');
+  grid.className = 'stats-grid';
+  statRow(grid, 'Days to full moon', String(info.daysToFullMoon));
+  statRow(grid, 'Days to new moon', String(info.daysToNewMoon));
+  content.appendChild(grid);
+
+  const note = document.createElement('p');
+  note.className = 'muted';
+  note.textContent =
+    'The Moon has no atmosphere — there is no weather. Phase and illumination ' +
+    'are computed locally from astronomical algorithms (no network source needed).';
+  content.appendChild(note);
+}
+
+  Object.assign(exports, { renderMars, renderMoon });
+};
 __modules["js/ui/alerts.js"] = function(exports, __require) {
 /**
  * Alerts tab + alert banner + desktop notifications.
@@ -3257,6 +3465,8 @@ __modules["js/main.js"] = function(exports, __require) {
   const { renderOverview } = __require("js/ui/overview.js");
   const { renderForecast } = __require("js/ui/forecast.js");
   const { renderAirQuality, renderMarine, renderFlood } = __require("js/ui/extras.js");
+  const { fetchMarsWeather } = __require("js/services/space.js");
+  const { renderMars, renderMoon } = __require("js/ui/space.js");
   const { renderAlerts, notifyNewAlerts } = __require("js/ui/alerts.js");
   const { initMap, focusLocation, renderAlertAreas, invalidateMapSize } = __require("js/ui/map.js");
 /**
@@ -3280,11 +3490,14 @@ __modules["js/main.js"] = function(exports, __require) {
 
 
 
+
+
 const $ = (id) => document.getElementById(id);
 
 let settings = loadSettings();
 let snapshot = null;
 let extras = { airQuality: null, marine: null, flood: null };
+let mars = null;
 let alerts = [];
 const seenAlertIds = new Set();
 let refreshTimer = null;
@@ -3343,6 +3556,7 @@ async function refreshAll() {
     await focusLocation(loc, { signal });
     await refreshAlerts(loc, signal);
     await refreshExtras(loc, signal);
+    await refreshSpace(signal);
     $('status-updated').textContent =
       `Updated ${new Date().toLocaleTimeString()} • ${loc.displayName}`;
     renderLocationsTable();
@@ -3376,6 +3590,18 @@ function renderExtras(aqError = '', marineError = '', floodError = '') {
   renderAirQuality(extras.airQuality, settings.units, aqError);
   renderMarine(extras.marine, settings.units, marineError);
   renderFlood(extras.flood, settings.units, floodError);
+}
+
+/** Space tab — Mars (NASA InSight, fails independently) + Moon (local calc). */
+async function refreshSpace(signal) {
+  renderMoon();
+  try {
+    mars = await fetchMarsWeather(settings.nasaApiKey || 'DEMO_KEY', { signal });
+    renderMars(mars, settings.units);
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    renderMars(null, settings.units, err.message);
+  }
 }
 
 async function refreshAlerts(loc, signal) {
@@ -3418,6 +3644,7 @@ function bindUi() {
     updateUnitsButton();
     if (snapshot) { renderOverview(snapshot, settings.units); renderForecast(snapshot, settings.units); }
     renderExtras();
+    if (mars) renderMars(mars, settings.units);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F5') { e.preventDefault(); refreshAll(); }
@@ -3440,6 +3667,7 @@ function bindUi() {
     $('settings-theme').value = settings.theme;
     $('settings-refresh').value = settings.refreshIntervalMinutes;
     $('settings-notifications').checked = settings.notificationsEnabled;
+    $('settings-nasa-key').value = settings.nasaApiKey ?? '';
     $('settings-dialog').showModal();
   });
   $('btn-close-settings').addEventListener('click', () => $('settings-dialog').close());
@@ -3447,9 +3675,11 @@ function bindUi() {
     settings.theme = $('settings-theme').value;
     settings.refreshIntervalMinutes = Math.min(240, Math.max(1, Number($('settings-refresh').value) || 15));
     settings.notificationsEnabled = $('settings-notifications').checked;
+    settings.nasaApiKey = $('settings-nasa-key').value.trim();
     saveSettings(settings);
     applyTheme();
     restartRefreshTimer();
+    refreshSpace(); // re-fetch Mars with the (possibly new) API key
     $('settings-dialog').close();
   });
 

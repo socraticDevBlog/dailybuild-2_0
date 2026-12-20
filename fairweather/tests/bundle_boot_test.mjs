@@ -63,11 +63,16 @@ const extrasFixtures = {
   'flood-api.open-meteo.com': JSON.parse(
     readFileSync(new URL('./fixtures/openmeteo_flood_berlin.json', import.meta.url), 'utf8')),
 };
+const insightFixture = JSON.parse(
+  readFileSync(new URL('./fixtures/nasa_insight_mars.json', import.meta.url), 'utf8'));
 const fetchStub = async (url) => {
   const u = String(url);
   fetchCalls.push(u);
   if (u.includes('gibs.earthdata.nasa.gov')) {
     return { ok: true }; // HEAD frame probes — clouds are enabled by default
+  }
+  if (u.includes('api.nasa.gov')) {
+    return { ok: true, status: 200, json: async () => insightFixture };
   }
   for (const [host, fixture] of Object.entries(extrasFixtures)) {
     if (u.includes(host)) return { ok: true, status: 200, json: async () => fixture };

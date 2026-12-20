@@ -33,6 +33,7 @@
     <button data-tab="extras">Extras</button>
     <button data-tab="map">Map</button>
     <button data-tab="alerts">Alerts <span id="alerts-count" class="badge" hidden></span></button>
+    <button data-tab="space">Space</button>
     <button data-tab="locations">Locations</button>
   </nav>
 
@@ -138,6 +139,19 @@
       </div>
     </section>
 
+    <section id="tab-space" class="tab-panel">
+      <div class="row">
+        <div class="card">
+          <h3>Mars Weather</h3>
+          <div id="mars-content"><p class="muted">Waiting for data…</p></div>
+        </div>
+        <div class="card">
+          <h3>The Moon</h3>
+          <div id="moon-space-content"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-locations" class="tab-panel">
       <div class="card">
         <h3>Saved Locations <span id="locations-count" class="muted"></span></h3>
@@ -152,7 +166,7 @@
 
   <footer class="statusbar">
     <span id="status-updated">Ready</span>
-    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • DWD • IEM • RainViewer • NASA GIBS/EONET • NOAA SWPC • USGS • © OpenStreetMap contributors</span>
+    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • DWD • IEM • RainViewer • NASA GIBS/EONET/InSight • NOAA SWPC • USGS • © OpenStreetMap contributors</span>
   </footer>
 
   <!-- Add-location dialog -->
@@ -179,6 +193,9 @@
       <input type="number" id="settings-refresh" min="1" max="240">
     </label>
     <label><input type="checkbox" id="settings-notifications"> Desktop notifications for new alerts</label>
+    <label>NASA API key (for Mars weather; free at api.nasa.gov — leave blank for DEMO_KEY):
+      <input type="text" id="settings-nasa-key" placeholder="DEMO_KEY" autocomplete="off">
+    </label>
     <div class="dialog-actions">
       <button id="btn-save-settings">Save</button>
       <button id="btn-close-settings">Cancel</button>

@@ -33,6 +33,7 @@ export function defaultSettings() {
     refreshIntervalMinutes: 15,
     theme: ThemeId.MIDNIGHT_SLATE,
     notificationsEnabled: true,
+    nasaApiKey: '', // blank → DEMO_KEY (rate-limited) for the Mars weather feed
   };
 }
 
