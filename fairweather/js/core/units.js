@@ -7,6 +7,33 @@
 
 export const UnitSystem = Object.freeze({ US: 'us', METRIC: 'metric' });
 
+/**
+ * Countries/territories that conventionally report weather in Fahrenheit
+ * (ISO 3166-1 alpha-2): the US and its territories, plus the handful of
+ * other countries where Fahrenheit remains in common use.
+ */
+const FAHRENHEIT_COUNTRY_CODES = [
+  'US', 'PR', 'GU', 'VI', 'AS', 'MP', // United States + territories
+  'BS', 'BZ', 'KY', 'PW',             // Bahamas, Belize, Cayman Is., Palau
+  'LR', 'MM',                         // Liberia, Myanmar
+];
+
+/** True when the country conventionally reports weather in Fahrenheit. */
+export function prefersFahrenheit(countryCode) {
+  return FAHRENHEIT_COUNTRY_CODES.includes((countryCode ?? '').toUpperCase());
+}
+
+/**
+ * Default unit system for a detected country — Celsius everywhere except
+ * Fahrenheit countries. Returns null when the country is unknown so the
+ * caller can keep its existing default.
+ */
+export function defaultUnitsForCountry(countryCode) {
+  const code = (countryCode ?? '').toUpperCase();
+  if (!code) return null;
+  return prefersFahrenheit(code) ? UnitSystem.US : UnitSystem.METRIC;
+}
+
 export function celsiusToFahrenheit(c) { return c * 9 / 5 + 32; }
 export function kmhToMph(kmh) { return kmh * 0.6213711922; }
 export function hpaToInHg(hpa) { return hpa * 0.0295299831; }

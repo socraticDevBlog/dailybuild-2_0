@@ -4,9 +4,11 @@
  * Executes the bundled app in a Node vm with a stubbed navigator.geolocation
  * and a fetch stub answering the BigDataCloud reverse-geocode endpoint:
  *   1. permission GRANTED (Toronto) — the app must reverse-geocode, persist the
- *      detected location, and route alerts via the detected country code (ECCC).
+ *      detected location, route alerts via the detected country code (ECCC),
+ *      and default to metric units (Canada is not a Fahrenheit country).
  *   2. permission DENIED — the app must fall back to the default location
  *      (Chicago/NWS) without persisting anything.
+ *   3. permission GRANTED (Chicago) — US units (Fahrenheit) are kept.
  *
  * Run: node tests/geolocation_boot_test.mjs
  */
@@ -50,15 +52,22 @@ const documentStub = {
 
 const forecastFixture = JSON.parse(
   readFileSync(new URL('./fixtures/openmeteo_toronto.json', import.meta.url), 'utf8'));
-const reverseFixture = JSON.parse(
-  readFileSync(new URL('./fixtures/reverse_geocode_toronto.json', import.meta.url), 'utf8'));
+const reverseFixtures = {
+  '43.65333': JSON.parse(
+    readFileSync(new URL('./fixtures/reverse_geocode_toronto.json', import.meta.url), 'utf8')),
+  '41.85003': JSON.parse(
+    readFileSync(new URL('./fixtures/reverse_geocode_chicago.json', import.meta.url), 'utf8')),
+};
 
 function makeFetchStub(fetchCalls) {
   return async (url) => {
     const u = String(url);
     fetchCalls.push(u);
     if (u.includes('bigdatacloud.net')) {
-      return { ok: true, status: 200, json: async () => reverseFixture };
+      const lat = new URL(u).searchParams.get('latitude');
+      const fixture = reverseFixtures[lat];
+      if (!fixture) throw new Error(`no reverse-geocode fixture for latitude ${lat}`);
+      return { ok: true, status: 200, json: async () => fixture };
     }
     if (u.includes('api.open-meteo.com')) {
       return { ok: true, status: 200, json: async () => forecastFixture };
@@ -141,7 +150,9 @@ async function runBoot(opts) {
   assert.equal(savedSettings.length, 1, 'detected location should be persisted');
   assert.equal(savedSettings[0].locations[0].name, 'Toronto');
   assert.equal(savedSettings[0].locations[0].countryCode, 'CA');
-  console.log('scenario 1 (granted): detected Toronto, routed to ECCC, persisted — PASS');
+  assert.equal(savedSettings[0].units, 'metric',
+    'Canada is not a Fahrenheit country — units should default to Celsius');
+  console.log('scenario 1 (granted, CA): detected Toronto, routed to ECCC, metric units, persisted — PASS');
 }
 
 // ---- Scenario 2: permission denied ----
@@ -166,6 +177,27 @@ async function runBoot(opts) {
   );
   assert.equal(savedSettings.length, 0, 'denied permission must not persist settings');
   console.log('scenario 2 (denied): fell back to Chicago/NWS, nothing persisted — PASS');
+}
+
+// ---- Scenario 3: permission granted in a Fahrenheit country (US) ----
+{
+  const { fetchCalls, savedSettings } = await runBoot({
+    geolocation: {
+      getCurrentPosition: (success) => success({
+        coords: { latitude: 41.85003, longitude: -87.65005 },
+      }),
+    },
+  });
+
+  assert.ok(
+    fetchCalls.some((u) => u.includes('api.weather.gov')),
+    'detected US location should route alerts to NWS',
+  );
+  assert.equal(savedSettings.length, 1, 'detected location should be persisted');
+  assert.equal(savedSettings[0].locations[0].countryCode, 'US');
+  assert.equal(savedSettings[0].units, 'us',
+    'the US is a Fahrenheit country — units should default to Fahrenheit');
+  console.log('scenario 3 (granted, US): detected Chicago, routed to NWS, US units, persisted — PASS');
 }
 
 console.log('\nGEOLOCATION BOOT TEST PASS');

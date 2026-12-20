@@ -979,6 +979,33 @@ __modules["js/core/units.js"] = function(exports, __require) {
 
 const UnitSystem = Object.freeze({ US: 'us', METRIC: 'metric' });
 
+/**
+ * Countries/territories that conventionally report weather in Fahrenheit
+ * (ISO 3166-1 alpha-2): the US and its territories, plus the handful of
+ * other countries where Fahrenheit remains in common use.
+ */
+const FAHRENHEIT_COUNTRY_CODES = [
+  'US', 'PR', 'GU', 'VI', 'AS', 'MP', // United States + territories
+  'BS', 'BZ', 'KY', 'PW',             // Bahamas, Belize, Cayman Is., Palau
+  'LR', 'MM',                         // Liberia, Myanmar
+];
+
+/** True when the country conventionally reports weather in Fahrenheit. */
+function prefersFahrenheit(countryCode) {
+  return FAHRENHEIT_COUNTRY_CODES.includes((countryCode ?? '').toUpperCase());
+}
+
+/**
+ * Default unit system for a detected country — Celsius everywhere except
+ * Fahrenheit countries. Returns null when the country is unknown so the
+ * caller can keep its existing default.
+ */
+function defaultUnitsForCountry(countryCode) {
+  const code = (countryCode ?? '').toUpperCase();
+  if (!code) return null;
+  return prefersFahrenheit(code) ? UnitSystem.US : UnitSystem.METRIC;
+}
+
 function celsiusToFahrenheit(c) { return c * 9 / 5 + 32; }
 function kmhToMph(kmh) { return kmh * 0.6213711922; }
 function hpaToInHg(hpa) { return hpa * 0.0295299831; }
@@ -1032,7 +1059,7 @@ function formatPrecip(mm, units) {
     : `${mm.toFixed(1)} mm`;
 }
 
-  Object.assign(exports, { UnitSystem, celsiusToFahrenheit, kmhToMph, hpaToInHg, mmToInches, calculateDewPointC, compassDirection, formatTemp, formatTempShort, formatWindSpeed, formatWind, formatPressure, formatPrecip });
+  Object.assign(exports, { UnitSystem, prefersFahrenheit, defaultUnitsForCountry, celsiusToFahrenheit, kmhToMph, hpaToInHg, mmToInches, calculateDewPointC, compassDirection, formatTemp, formatTempShort, formatWindSpeed, formatWind, formatPressure, formatPrecip });
 };
 __modules["js/core/geo.js"] = function(exports, __require) {
 /**
@@ -2389,7 +2416,7 @@ __modules["js/main.js"] = function(exports, __require) {
   const { detectCurrentLocation } = __require("js/services/geolocation.js");
   const { alertProviderFor } = __require("js/services/alerts/registry.js");
   const { radarProviderFor } = __require("js/services/radar/registry.js");
-  const { UnitSystem } = __require("js/core/units.js");
+  const { UnitSystem, defaultUnitsForCountry } = __require("js/core/units.js");
   const { renderOverview } = __require("js/ui/overview.js");
   const { renderForecast } = __require("js/ui/forecast.js");
   const { renderAlerts, notifyNewAlerts } = __require("js/ui/alerts.js");
@@ -2444,8 +2471,12 @@ async function bootWithCurrentLocation() {
   if (loc) {
     settings.locations = [loc];
     settings.activeLocationIndex = 0;
+    // Default to Celsius unless the detected country uses Fahrenheit.
+    const units = defaultUnitsForCountry(loc.countryCode);
+    if (units) settings.units = units;
     saveSettings(settings);
     rebuildLocationSelect();
+    updateUnitsButton();
   }
   refreshAll();
   restartRefreshTimer();

@@ -12,7 +12,7 @@ import { searchLocations, fetchWeather } from './services/openMeteo.js';
 import { detectCurrentLocation } from './services/geolocation.js';
 import { alertProviderFor } from './services/alerts/registry.js';
 import { radarProviderFor } from './services/radar/registry.js';
-import { UnitSystem } from './core/units.js';
+import { UnitSystem, defaultUnitsForCountry } from './core/units.js';
 import { renderOverview } from './ui/overview.js';
 import { renderForecast } from './ui/forecast.js';
 import { renderAlerts, notifyNewAlerts } from './ui/alerts.js';
@@ -48,8 +48,12 @@ async function bootWithCurrentLocation() {
   if (loc) {
     settings.locations = [loc];
     settings.activeLocationIndex = 0;
+    // Default to Celsius unless the detected country uses Fahrenheit.
+    const units = defaultUnitsForCountry(loc.countryCode);
+    if (units) settings.units = units;
     saveSettings(settings);
     rebuildLocationSelect();
+    updateUnitsButton();
   }
   refreshAll();
   restartRefreshTimer();

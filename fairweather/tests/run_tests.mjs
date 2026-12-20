@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import {
   celsiusToFahrenheit, kmhToMph, hpaToInHg, calculateDewPointC,
   compassDirection, formatTemp, formatPressure, UnitSystem,
+  prefersFahrenheit, defaultUnitsForCountry,
 } from '../js/core/units.js';
 import { weatherCodeDescription, weatherCodeCategory, WeatherCategory } from '../js/core/weatherCodes.js';
 import { calculateMoonInfo } from '../js/core/moon.js';
@@ -49,6 +50,23 @@ test('compass directions', () => {
   assert.equal(compassDirection(90), 'E');
   assert.equal(compassDirection(225), 'SW');
   assert.equal(compassDirection(359), 'N');
+});
+
+test('fahrenheit countries default to US units, everywhere else metric', () => {
+  assert.equal(prefersFahrenheit('US'), true);
+  assert.equal(prefersFahrenheit('pr'), true, 'case-insensitive');
+  assert.equal(prefersFahrenheit('BS'), true, 'Bahamas');
+  assert.equal(prefersFahrenheit('CA'), false);
+  assert.equal(prefersFahrenheit('GB'), false);
+  assert.equal(prefersFahrenheit(''), false);
+  assert.equal(prefersFahrenheit(undefined), false);
+
+  assert.equal(defaultUnitsForCountry('US'), UnitSystem.US);
+  assert.equal(defaultUnitsForCountry('CA'), UnitSystem.METRIC);
+  assert.equal(defaultUnitsForCountry('AU'), UnitSystem.METRIC);
+  assert.equal(defaultUnitsForCountry('KE'), UnitSystem.METRIC);
+  assert.equal(defaultUnitsForCountry(''), null, 'unknown country → keep existing default');
+  assert.equal(defaultUnitsForCountry(undefined), null);
 });
 
 // ---------- Core: WMO codes ----------
