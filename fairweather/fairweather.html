@@ -776,6 +776,7 @@ tr.active-location { font-weight: 700; }
 
 #map { height: 560px; border-radius: 10px; border: 1px solid var(--border); z-index: 1; }
 .map-toolbar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.map-caption { font-size: 11px; color: var(--muted); margin: 6px 2px 0; }
 
 .alert-item { border: 1px solid var(--border); border-left: 5px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
 .alert-item.sev-Extreme { border-left-color: #7b0000; }
@@ -889,9 +890,12 @@ dialog label { display: block; margin: 10px 0; }
           </select>
         </label>
         <label><input type="checkbox" id="chk-alerts-layer" checked> Alert areas</label>
+        <label><input type="checkbox" id="chk-clouds-layer"> Clouds (infrared)</label>
         <span id="radar-attribution" class="attribution"></span>
+        <span id="clouds-attribution" class="attribution"></span>
       </div>
       <div id="map"></div>
+      <p class="map-caption">Satellite cloud imagery lags 20–30 minutes behind real time; radar imagery is near-real-time.</p>
     </section>
 
     <section id="tab-alerts" class="tab-panel">
@@ -915,7 +919,7 @@ dialog label { display: block; margin: 10px 0; }
 
   <footer class="statusbar">
     <span id="status-updated">Ready</span>
-    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • IEM • RainViewer • © OpenStreetMap contributors</span>
+    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • IEM • RainViewer • NASA GIBS • © OpenStreetMap contributors</span>
   </footer>
 
   <!-- Add-location dialog -->
@@ -2297,16 +2301,127 @@ function notifyNewAlerts(alerts, seenIds, enabled) {
 
   Object.assign(exports, { renderAlerts, notifyNewAlerts });
 };
+__modules["js/services/satellite.js"] = function(exports, __require) {
+/**
+ * Cloud overlay — NASA GIBS geostationary Clean Infrared imagery.
+ * Bright/cold areas are high cloud tops: the storm clouds where rain and
+ * snow form. Rendered under the radar layer so both are visible together.
+ *
+ * Keyless, CORS: verified `Access-Control-Allow-Origin: *`.
+ * Frames every 10 min, imagery lags real time ~20-30 min (probed backwards),
+ * max native zoom 6 (clouds are large-scale; Leaflet upscales).
+ *
+ * Tile URL (WMTS REST — note row/col order is {z}/{y}/{x}):
+ *   https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/{layer}/default/{time}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png
+ */
+
+const GIBS_URL = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
+const TILE_MATRIX_SET = 'GoogleMapsCompatible_Level6';
+const MAX_NATIVE_ZOOM = 6;
+/** Geostationary imagery is usable out to ~70° from the sub-satellite point. */
+const MAX_COVERAGE_DEG = 70;
+const SLOT_MINUTES = 10;
+/** How far back to probe for the latest frame (covers imager latency). */
+const MAX_SLOTS_BACK = 6;
+
+const SATELLITES = [
+  { id: 'GOES-East', lon: -75.2, layer: 'GOES-East_ABI_Band13_Clean_Infrared' },
+  { id: 'GOES-West', lon: -137.0, layer: 'GOES-West_ABI_Band13_Clean_Infrared' },
+  { id: 'Himawari', lon: 140.7, layer: 'Himawari_AHI_Band13_Clean_Infrared' },
+];
+
+function angularDistanceDeg(a, b) {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+/**
+ * Nearest geostationary satellite for a longitude, or null when the region
+ * is beyond usable coverage (e.g. Europe/Africa/Middle East — no Meteosat
+ * on GIBS).
+ */
+function satelliteForLongitude(lon) {
+  if (!Number.isFinite(lon)) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const sat of SATELLITES) {
+    const d = angularDistanceDeg(lon, sat.lon);
+    if (d < bestDist) { best = sat; bestDist = d; }
+  }
+  return bestDist <= MAX_COVERAGE_DEG ? best : null;
+}
+
+/** 10-minute frame timestamps, newest first, rounded down from `now`. */
+function timeSlots(now = new Date(), count = MAX_SLOTS_BACK + 1) {
+  const slot = new Date(now);
+  slot.setUTCSeconds(0, 0);
+  slot.setUTCMinutes(Math.floor(slot.getUTCMinutes() / SLOT_MINUTES) * SLOT_MINUTES);
+  const slots = [];
+  for (let i = 0; i < count; i++) {
+    slots.push(new Date(slot.getTime() - i * SLOT_MINUTES * 60000)
+      .toISOString().replace(/\.\d{3}Z$/, 'Z'));
+  }
+  return slots;
+}
+
+/** WMTS REST tile URL. GIBS orders tiles {z}/{y}/{x} (row before column). */
+function tileUrl(layer, time, z, x, y) {
+  return `${GIBS_URL}/${layer}/default/${time}/${TILE_MATRIX_SET}/${z}/${y}/${x}.png`;
+}
+
+/**
+ * Probe backwards from `now` (HEAD on the z0 tile) for the newest frame that
+ * actually exists. Throws when no recent imagery is found.
+ */
+async function findLatestImageryTime(layer, { signal, now, fetchFn } = {}) {
+  const doFetch = fetchFn ?? fetch;
+  for (const time of timeSlots(now)) {
+    let res;
+    try {
+      res = await doFetch(tileUrl(layer, time, 0, 0, 0), { method: 'HEAD', signal });
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+      continue; // network hiccup — try an older frame
+    }
+    if (res.ok) return time;
+  }
+  throw new Error('no recent satellite imagery found');
+}
+
+/**
+ * Build the Leaflet cloud layer for a longitude.
+ * Returns { layer, satellite, time }. Throws when the region has no
+ * geostationary coverage or no recent imagery exists.
+ */
+async function createCloudLayer(L, longitude, { signal, now, fetchFn } = {}) {
+  const sat = satelliteForLongitude(longitude);
+  if (!sat) throw new Error('no geostationary satellite coverage for this region');
+  const time = await findLatestImageryTime(sat.layer, { signal, now, fetchFn });
+  const layer = L.tileLayer(tileUrl(sat.layer, time, '{z}', '{x}', '{y}'), {
+    opacity: 0.45,
+    maxNativeZoom: MAX_NATIVE_ZOOM,
+    maxZoom: 19,
+    attribution: `Clouds: NASA GIBS ${sat.id} (infrared)`,
+  });
+  return { layer, satellite: sat, time };
+}
+
+  Object.assign(exports, { satelliteForLongitude, timeSlots, tileUrl, findLatestImageryTime, createCloudLayer });
+};
 __modules["js/ui/map.js"] = function(exports, __require) {
   const { radarProviderFor, registeredRadarProviders, globalRadarFallback } = __require("js/services/radar/registry.js");
+  const { createCloudLayer } = __require("js/services/satellite.js");
 /**
- * Map tab — Leaflet map with region-aware radar layer and alert polygons.
+ * Map tab — Leaflet map with region-aware radar layer, optional infrared
+ * cloud overlay (NASA GIBS, satellite picked by longitude), and alert polygons.
  *
  * Radar layer is chosen by the radar registry from the active location's
  * country code (US → IEM NEXRAD, CA → ECCC WMS, elsewhere → RainViewer),
  * with a manual override dropdown. Alert areas come from whichever alert
  * provider served the location; clicking a polygon shows its details.
+ * Stacking: base map < clouds (z 1) < radar (z 2) < alert polygons.
  */
+
 
 
 
@@ -2315,11 +2430,14 @@ const $ = (id) => document.getElementById(id);
 let map = null;
 let baseLayer = null;
 let radarLayer = null;
+let cloudLayer = null;
 let alertLayer = null;
 let marker = null;
 let currentProviderId = null;
 let radarOverride = 'auto';
 let lastCountryCode = '';
+let lastLocation = null;
+let cloudsEnabled = false;
 
 function initMap() {
   map = L.map('map', { center: [39.5, -96.0], zoom: 4 });
@@ -2348,17 +2466,24 @@ function initMap() {
   $('chk-alerts-layer').addEventListener('change', (e) => {
     if (e.target.checked) alertLayer.addTo(map); else map.removeLayer(alertLayer);
   });
+
+  $('chk-clouds-layer').addEventListener('change', (e) => {
+    cloudsEnabled = e.target.checked;
+    if (lastLocation) refreshClouds(lastLocation);
+  });
 }
 
 /** Point the map at a location and swap in the right regional radar layer. */
 async function focusLocation(location, { signal } = {}) {
   lastCountryCode = location.countryCode;
+  lastLocation = location;
   map.setView([location.latitude, location.longitude], 7);
   if (marker) map.removeLayer(marker);
   marker = L.marker([location.latitude, location.longitude])
     .addTo(map)
     .bindPopup(location.displayName);
   await refreshRadar(location.countryCode, signal);
+  await refreshClouds(location, signal);
 }
 
 async function refreshRadar(countryCode, signal) {
@@ -2376,8 +2501,26 @@ async function refreshRadar(countryCode, signal) {
       ? await provider.createLayerAsync(L, signal)
       : provider.createLayer(L);
     radarLayer.addTo(map);
+    radarLayer.setZIndex(2); // above the cloud overlay (z 1), below alert polygons
   } catch (err) {
     $('radar-attribution').textContent = `Radar unavailable: ${err.message}`;
+  }
+}
+
+/** Infrared cloud overlay (NASA GIBS) — satellite picked by longitude. */
+async function refreshClouds(location, signal) {
+  if (cloudLayer) { map.removeLayer(cloudLayer); cloudLayer = null; }
+  if (!cloudsEnabled) { $('clouds-attribution').textContent = ''; return; }
+  try {
+    const { layer, satellite, time } = await createCloudLayer(L, location.longitude, { signal });
+    cloudLayer = layer;
+    cloudLayer.addTo(map);
+    cloudLayer.setZIndex(1); // above the base map, below radar
+    $('clouds-attribution').textContent =
+      `Clouds: NASA GIBS ${satellite.id} infrared • frame ${time.slice(11, 16)} UTC`;
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    $('clouds-attribution').textContent = `Clouds unavailable: ${err.message}`;
   }
 }
 

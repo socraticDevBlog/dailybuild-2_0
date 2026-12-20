@@ -98,6 +98,7 @@ tr.active-location { font-weight: 700; }
 
 #map { height: 560px; border-radius: 10px; border: 1px solid var(--border); z-index: 1; }
 .map-toolbar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.map-caption { font-size: 11px; color: var(--muted); margin: 6px 2px 0; }
 
 .alert-item { border: 1px solid var(--border); border-left: 5px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
 .alert-item.sev-Extreme { border-left-color: #7b0000; }

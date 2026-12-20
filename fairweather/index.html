@@ -92,9 +92,12 @@
           </select>
         </label>
         <label><input type="checkbox" id="chk-alerts-layer" checked> Alert areas</label>
+        <label><input type="checkbox" id="chk-clouds-layer"> Clouds (infrared)</label>
         <span id="radar-attribution" class="attribution"></span>
+        <span id="clouds-attribution" class="attribution"></span>
       </div>
       <div id="map"></div>
+      <p class="map-caption">Satellite cloud imagery lags 20–30 minutes behind real time; radar imagery is near-real-time.</p>
     </section>
 
     <section id="tab-alerts" class="tab-panel">
@@ -118,7 +121,7 @@
 
   <footer class="statusbar">
     <span id="status-updated">Ready</span>
-    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • IEM • RainViewer • © OpenStreetMap contributors</span>
+    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • IEM • RainViewer • NASA GIBS • © OpenStreetMap contributors</span>
   </footer>
 
   <!-- Add-location dialog -->

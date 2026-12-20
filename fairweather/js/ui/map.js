@@ -1,24 +1,30 @@
 /**
- * Map tab — Leaflet map with region-aware radar layer and alert polygons.
+ * Map tab — Leaflet map with region-aware radar layer, optional infrared
+ * cloud overlay (NASA GIBS, satellite picked by longitude), and alert polygons.
  *
  * Radar layer is chosen by the radar registry from the active location's
  * country code (US → IEM NEXRAD, CA → ECCC WMS, elsewhere → RainViewer),
  * with a manual override dropdown. Alert areas come from whichever alert
  * provider served the location; clicking a polygon shows its details.
+ * Stacking: base map < clouds (z 1) < radar (z 2) < alert polygons.
  */
 
 import { radarProviderFor, registeredRadarProviders, globalRadarFallback } from '../services/radar/registry.js';
+import { createCloudLayer } from '../services/satellite.js';
 
 const $ = (id) => document.getElementById(id);
 
 let map = null;
 let baseLayer = null;
 let radarLayer = null;
+let cloudLayer = null;
 let alertLayer = null;
 let marker = null;
 let currentProviderId = null;
 let radarOverride = 'auto';
 let lastCountryCode = '';
+let lastLocation = null;
+let cloudsEnabled = false;
 
 export function initMap() {
   map = L.map('map', { center: [39.5, -96.0], zoom: 4 });
@@ -47,17 +53,24 @@ export function initMap() {
   $('chk-alerts-layer').addEventListener('change', (e) => {
     if (e.target.checked) alertLayer.addTo(map); else map.removeLayer(alertLayer);
   });
+
+  $('chk-clouds-layer').addEventListener('change', (e) => {
+    cloudsEnabled = e.target.checked;
+    if (lastLocation) refreshClouds(lastLocation);
+  });
 }
 
 /** Point the map at a location and swap in the right regional radar layer. */
 export async function focusLocation(location, { signal } = {}) {
   lastCountryCode = location.countryCode;
+  lastLocation = location;
   map.setView([location.latitude, location.longitude], 7);
   if (marker) map.removeLayer(marker);
   marker = L.marker([location.latitude, location.longitude])
     .addTo(map)
     .bindPopup(location.displayName);
   await refreshRadar(location.countryCode, signal);
+  await refreshClouds(location, signal);
 }
 
 async function refreshRadar(countryCode, signal) {
@@ -75,8 +88,26 @@ async function refreshRadar(countryCode, signal) {
       ? await provider.createLayerAsync(L, signal)
       : provider.createLayer(L);
     radarLayer.addTo(map);
+    radarLayer.setZIndex(2); // above the cloud overlay (z 1), below alert polygons
   } catch (err) {
     $('radar-attribution').textContent = `Radar unavailable: ${err.message}`;
+  }
+}
+
+/** Infrared cloud overlay (NASA GIBS) — satellite picked by longitude. */
+async function refreshClouds(location, signal) {
+  if (cloudLayer) { map.removeLayer(cloudLayer); cloudLayer = null; }
+  if (!cloudsEnabled) { $('clouds-attribution').textContent = ''; return; }
+  try {
+    const { layer, satellite, time } = await createCloudLayer(L, location.longitude, { signal });
+    cloudLayer = layer;
+    cloudLayer.addTo(map);
+    cloudLayer.setZIndex(1); // above the base map, below radar
+    $('clouds-attribution').textContent =
+      `Clouds: NASA GIBS ${satellite.id} infrared • frame ${time.slice(11, 16)} UTC`;
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    $('clouds-attribution').textContent = `Clouds unavailable: ${err.message}`;
   }
 }
 

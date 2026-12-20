@@ -1,0 +1,163 @@
+/**
+ * Boot test for the infrared cloud overlay (NASA GIBS).
+ *
+ * Executes the bundled app in a Node vm, then simulates checking the
+ * "Clouds (infrared)" checkbox on the Map tab. Asserts the app probes GIBS
+ * for the latest frame, picks the right satellite for the active location's
+ * longitude (default Chicago → GOES-East), and stacks the cloud layer below
+ * radar via setZIndex.
+ *
+ * Run: node tests/clouds_boot_test.mjs
+ */
+
+import assert from 'node:assert/strict';
+import { readFileSync, unlinkSync } from 'node:fs';
+import vm from 'node:vm';
+import { buildBundle } from '../tools/build_bundle.mjs';
+
+// ---- Build the bundle and extract the app script ----
+const { outAbs } = buildBundle({ out: 'tests/.tmp_clouds_bundle.html' });
+const html = readFileSync(outAbs, 'utf8');
+unlinkSync(outAbs);
+const appScript = html.slice(
+  html.indexOf('/*APP-BUNDLE-START*/'), html.indexOf('/*APP-BUNDLE-END*/'));
+
+// ---- Stubs ----
+function deepStub() {
+  const fn = function () { return proxy; };
+  const proxy = new Proxy(fn, {
+    get(_t, prop) {
+      if (prop === Symbol.toPrimitive) return () => '';
+      if (prop === 'then') return undefined;
+      return proxy;
+    },
+    apply() { return proxy; },
+    set() { return true; },
+    has() { return false; },
+  });
+  return proxy;
+}
+
+// Real element stub for the clouds checkbox so we can fire its change handler.
+const cloudsCheckbox = {
+  listeners: [],
+  addEventListener(type, fn) { if (type === 'change') this.listeners.push(fn); },
+};
+
+const documentStub = {
+  getElementById: (id) => (id === 'chk-clouds-layer' ? cloudsCheckbox : deepStub()),
+  createElement: () => deepStub(),
+  querySelector: () => deepStub(),
+  querySelectorAll: () => deepStub(),
+  addEventListener: () => {},
+  documentElement: { dataset: {} },
+};
+
+// Track Leaflet tile layers: URL template + zIndex calls.
+const tileLayers = [];
+const L = new Proxy(function () {}, {
+  get(_t, prop) {
+    if (prop === 'tileLayer') {
+      return (url, opts) => {
+        const layer = {
+          url, opts, zIndex: null,
+          addTo() { return layer; },
+          setZIndex(z) { layer.zIndex = z; },
+        };
+        tileLayers.push(layer);
+        return layer;
+      };
+    }
+    return deepStub();
+  },
+});
+
+const fetchCalls = [];
+let gibsProbes = 0;
+const forecastFixture = JSON.parse(
+  readFileSync(new URL('./fixtures/openmeteo_toronto.json', import.meta.url), 'utf8'));
+const fetchStub = async (url, opts) => {
+  const u = String(url);
+  fetchCalls.push({ url: u, method: opts?.method ?? 'GET' });
+  if (u.includes('gibs.earthdata.nasa.gov')) {
+    // Simulate imager latency: the first two probed frames don't exist yet.
+    gibsProbes++;
+    return { ok: gibsProbes >= 3 };
+  }
+  if (u.includes('api.open-meteo.com')) {
+    return { ok: true, status: 200, json: async () => forecastFixture };
+  }
+  if (u.includes('api.weather.gov')) {
+    return { ok: true, status: 200, json: async () => ({ features: [] }) };
+  }
+  throw new Error(`unexpected fetch in clouds boot test: ${u}`);
+};
+
+const sandbox = {
+  console,
+  document: documentStub,
+  window: {},
+  localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+  L,
+  fetch: fetchStub,
+  alert: () => {},
+  location: { reload: () => {} },
+  setInterval: () => 0,
+  clearInterval: () => {},
+  setTimeout,
+  clearTimeout,
+  crypto,
+  URL,
+  URLSearchParams,
+  AbortController,
+  Date,
+};
+vm.createContext(sandbox);
+vm.runInContext(appScript, sandbox, { filename: 'fairweather-bundle.js' });
+await new Promise((r) => setTimeout(r, 150));
+
+// ---- Boot: clouds off by default → no GIBS traffic ----
+assert.ok(
+  !fetchCalls.some((c) => c.url.includes('gibs.earthdata.nasa.gov')),
+  'clouds must be off by default (no GIBS fetches at boot)',
+);
+assert.equal(cloudsCheckbox.listeners.length, 1, 'clouds checkbox is wired');
+
+// ---- Simulate checking the "Clouds (infrared)" checkbox ----
+for (const fn of cloudsCheckbox.listeners) fn({ target: { checked: true } });
+await new Promise((r) => setTimeout(r, 150));
+
+const gibsCalls = fetchCalls.filter((c) => c.url.includes('gibs.earthdata.nasa.gov'));
+assert.equal(gibsCalls.length, 3, 'probes backwards past two missing frames');
+assert.ok(
+  gibsCalls.every((c) => c.method === 'HEAD' && c.url.endsWith('/0/0/0.png')),
+  'probing uses HEAD on the z0 tile',
+);
+assert.ok(
+  gibsCalls.some((c) => c.url.includes('GOES-East_ABI_Band13_Clean_Infrared')),
+  'default location (Chicago) should pick GOES-East',
+);
+
+const cloudLayer = tileLayers.find((l) => l.url.includes('Clean_Infrared'));
+assert.ok(cloudLayer, 'a cloud tile layer should be created');
+assert.ok(cloudLayer.url.includes('/{z}/{y}/{x}.png'), 'WMTS placeholder order');
+assert.match(cloudLayer.url, /\/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z\//, 'frame timestamp in URL');
+assert.equal(cloudLayer.opts.maxNativeZoom, 6);
+assert.equal(cloudLayer.zIndex, 1, 'clouds stack below radar (z 2)');
+
+const radarLayer = tileLayers.find((l) => !l.url.includes('Clean_Infrared') && l.zIndex !== null);
+assert.ok(radarLayer, 'radar layer should exist');
+assert.equal(radarLayer.zIndex, 2, 'radar stacks above clouds');
+
+// ---- Simulate unchecking → layer removed, no new probes ----
+const probesBefore = gibsCalls.length;
+for (const fn of cloudsCheckbox.listeners) fn({ target: { checked: false } });
+await new Promise((r) => setTimeout(r, 150));
+assert.equal(
+  fetchCalls.filter((c) => c.url.includes('gibs.earthdata.nasa.gov')).length,
+  probesBefore,
+  'disabling clouds must not probe GIBS again',
+);
+
+console.log('clouds boot test: toggle on → GOES-East probe → layer at z 1 under radar z 2; toggle off → clean — PASS');
+console.log('\nCLOUDS BOOT TEST PASS');

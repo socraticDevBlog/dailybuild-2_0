@@ -28,6 +28,9 @@ import { alertProviderFor } from '../js/services/alerts/registry.js';
 import { radarProviderFor } from '../js/services/radar/registry.js';
 import { defaultSettings, MAX_FAVORITE_LOCATIONS } from '../js/state.js';
 import { parseReverseGeocode, detectCurrentLocation } from '../js/services/geolocation.js';
+import {
+  satelliteForLongitude, timeSlots, tileUrl, findLatestImageryTime, createCloudLayer,
+} from '../js/services/satellite.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -297,4 +300,77 @@ test('reverse geocode parser falls back when city/locality missing', () => {
 test('detectCurrentLocation resolves null when geolocation is unsupported', async () => {
   // Node has no navigator.geolocation — same path as a non-secure context.
   assert.equal(await detectCurrentLocation(), null);
+});
+
+// ---------- Cloud overlay (NASA GIBS infrared) ----------
+
+test('satellite routing picks the nearest geostationary satellite', () => {
+  assert.equal(satelliteForLongitude(-87.65).id, 'GOES-East', 'Chicago');
+  assert.equal(satelliteForLongitude(-122.4).id, 'GOES-West', 'Seattle');
+  assert.equal(satelliteForLongitude(151.2).id, 'Himawari', 'Sydney');
+  assert.equal(satelliteForLongitude(72.9).id, 'Himawari', 'Mumbai');
+  assert.equal(satelliteForLongitude(-0.1), null, 'London — beyond usable coverage');
+  assert.equal(satelliteForLongitude(NaN), null);
+  assert.equal(satelliteForLongitude(undefined), null);
+});
+
+test('time slots round down to 10-minute frames, newest first', () => {
+  const slots = timeSlots(new Date('2026-12-20T22:43:27Z'));
+  assert.equal(slots[0], '2026-12-20T22:40:00Z');
+  assert.equal(slots[1], '2026-12-20T22:30:00Z');
+  assert.equal(slots[6], '2026-12-20T21:40:00Z');
+  assert.equal(slots.length, 7);
+});
+
+test('tile URL uses WMTS row-before-column order', () => {
+  assert.equal(
+    tileUrl('LAYER', '2026-12-20T22:20:00Z', 5, 7, 9),
+    'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/LAYER/default/2026-12-20T22:20:00Z/GoogleMapsCompatible_Level6/5/9/7.png',
+  );
+});
+
+test('findLatestImageryTime probes backwards until a frame exists', async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    calls.push({ url, method: opts?.method });
+    return { ok: url.includes('22:20:00Z') };
+  };
+  const t = await findLatestImageryTime('LAYER', {
+    now: new Date('2026-12-20T22:43:00Z'), fetchFn,
+  });
+  assert.equal(t, '2026-12-20T22:20:00Z');
+  assert.equal(calls.length, 3, '22:40 and 22:30 miss, 22:20 hits');
+  assert.ok(calls.every((c) => c.method === 'HEAD'), 'probes with HEAD');
+  assert.ok(calls.every((c) => c.url.endsWith('/0/0/0.png')), 'probes the z0 tile');
+});
+
+test('findLatestImageryTime throws when no recent frame exists', async () => {
+  const fetchFn = async () => ({ ok: false });
+  await assert.rejects(
+    () => findLatestImageryTime('LAYER', { now: new Date('2026-12-20T22:43:00Z'), fetchFn }),
+    /no recent satellite imagery/,
+  );
+});
+
+test('createCloudLayer builds an upscaled Leaflet layer for the region', async () => {
+  const captured = {};
+  const L = { tileLayer: (url, opts) => { captured.url = url; captured.opts = opts; return {}; } };
+  const fetchFn = async () => ({ ok: true });
+  const { satellite, time } = await createCloudLayer(L, 151.2, {
+    now: new Date('2026-12-20T22:43:00Z'), fetchFn,
+  });
+  assert.equal(satellite.id, 'Himawari');
+  assert.equal(time, '2026-12-20T22:40:00Z');
+  assert.ok(captured.url.includes('Himawari_AHI_Band13_Clean_Infrared'));
+  assert.ok(captured.url.endsWith('/{z}/{y}/{x}.png'), 'Leaflet placeholders in WMTS order');
+  assert.equal(captured.opts.maxNativeZoom, 6);
+  assert.equal(captured.opts.maxZoom, 19);
+});
+
+test('createCloudLayer rejects regions without satellite coverage', async () => {
+  const L = { tileLayer: () => { throw new Error('must not be called'); } };
+  await assert.rejects(
+    () => createCloudLayer(L, -0.1, { fetchFn: async () => ({ ok: true }) }),
+    /no geostationary satellite coverage/,
+  );
 });

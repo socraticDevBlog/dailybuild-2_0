@@ -64,6 +64,7 @@ Instant switching via toolbar button. All internal storage is metric (Celsius, k
 | **Radar (US)** | IEM NEXRAD (`mesonet.agron.iastate.edu`) | `nexrad-n0q-900913` tiles, 7-frame animated loop (past 50 min to live) |
 | **Radar (International)** | RainViewer (`api.rainviewer.com`) | Global radar tiles for non-US locations |
 | **Satellite** | IEM GOES-East | Visible 1km Web Mercator tiles, toggleable overlay |
+| **Clouds (web app)** | NASA GIBS (`gibs.earthdata.nasa.gov`) | Geostationary Clean Infrared overlay (bright = cold cloud tops where rain/snow forms); GOES-East/West/Himawari picked by location longitude, 10-min frames probed backwards (HEAD on z0 tile) for the latest published frame, max native zoom 6, rendered under the radar layer (z 1 vs radar z 2). Keyless, CORS `*`. No coverage for Europe/Africa/Middle East (no Meteosat on GIBS) |
 | **Hurricane Tracker** | NHC (`nhc.noaa.gov`) | Active storms, forecast tracks, cones of uncertainty, watches/warnings, 7-day tropical outlooks |
 | **Severe/Tornado Tracker** | SPC + NWS | Day 1 Categorical & Tornado Probability outlooks, active Tornado/Severe T-storm/Flash Flood/Extreme Wind polygons |
 | **Ice/Winter Tracker** | WPC + NWS | Day 1 snow (≥4in) and ice (>0.25in) probability areas, Ice Storm/Winter Storm/Blizzard/Freezing Rain polygons |
