@@ -46,8 +46,12 @@ node tests/bundle_boot_test.mjs     # executes the entire single-file bundle in 
 ```
 index.html · css/app.css (3 themes ported from theme_manager.cpp)
 fairweather.html               generated single-file bundle (double-click to run)
+og-image.png                   Open Graph social card (1200×630) referenced by index.html meta tags
 vendor/leaflet/                vendored Leaflet 1.9.4 (js, css, images) — no CDN
 tools/build_bundle.mjs         dev-time bundler: ES modules → single classic script
+tools/og-card.svg             OG card source artwork — regenerate with:
+                               qlmanage -t -s 1200 -o /tmp/og tools/og-card.svg && \ 
+                               sips -c 630 1200 /tmp/og/og-card.svg.png && cp /tmp/og/og-card.svg.png og-image.png
 js/
 ├── main.js                 bootstrap: tabs, locations, refresh loop, dialogs
 ├── state.js                settings persistence (localStorage, mirrors AppSettings)

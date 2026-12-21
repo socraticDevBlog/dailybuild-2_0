@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#10161f"/>
+      <stop offset="1" stop-color="#1b2f4a"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffca28" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#ffb300" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffb300" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="horizon" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#64b5f6" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#64b5f6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- sky -->
+  <rect width="1200" height="1200" fill="url(#sky)"/>
+  <ellipse cx="600" cy="680" rx="760" ry="150" fill="url(#horizon)"/>
+
+  <g transform="translate(0,285)">
+  <!-- stars -->
+  <g fill="#dce6f0">
+    <circle cx="640" cy="70" r="2.5" opacity="0.7"/>
+    <circle cx="700" cy="130" r="2" opacity="0.45"/>
+    <circle cx="762" cy="60" r="3" opacity="0.8"/>
+    <circle cx="830" cy="110" r="2" opacity="0.5"/>
+    <circle cx="1010" cy="66" r="2.5" opacity="0.65"/>
+    <circle cx="1080" cy="120" r="2" opacity="0.4"/>
+    <circle cx="1140" cy="60" r="3" opacity="0.75"/>
+    <circle cx="1105" cy="190" r="2" opacity="0.5"/>
+    <circle cx="660" cy="200" r="2" opacity="0.35"/>
+    <circle cx="980" cy="150" r="2" opacity="0.45"/>
+    <circle cx="1180" cy="140" r="2.5" opacity="0.6"/>
+    <circle cx="720" cy="40" r="2" opacity="0.5"/>
+  </g>
+
+  <!-- sun with glow and rays -->
+  <circle cx="935" cy="255" r="215" fill="url(#sunGlow)"/>
+  <g stroke="#ffca28" stroke-width="13" stroke-linecap="round" opacity="0.9">
+    <line x1="935" y1="105" x2="935" y2="72"/>
+    <line x1="935" y1="405" x2="935" y2="438"/>
+    <line x1="785" y1="255" x2="752" y2="255"/>
+    <line x1="1085" y1="255" x2="1118" y2="255"/>
+    <line x1="829" y1="149" x2="806" y2="126"/>
+    <line x1="1041" y1="361" x2="1064" y2="384"/>
+    <line x1="1041" y1="149" x2="1064" y2="126"/>
+    <line x1="829" y1="361" x2="806" y2="384"/>
+  </g>
+  <circle cx="935" cy="255" r="82" fill="#ffca28"/>
+  <circle cx="935" cy="255" r="82" fill="#ffd54f" opacity="0.55"/>
+
+  <!-- back cloud -->
+  <g fill="#c2d4e8" opacity="0.75" transform="translate(1005,190) scale(0.72)">
+    <ellipse cx="0" cy="0" rx="95" ry="50"/>
+    <circle cx="-58" cy="12" r="38"/>
+    <circle cx="55" cy="8" r="44"/>
+    <rect x="-98" y="-8" width="196" height="56" rx="28"/>
+  </g>
+
+  <!-- front cloud overlapping the sun -->
+  <g fill="#eef4fa" transform="translate(845,335)">
+    <ellipse cx="0" cy="0" rx="102" ry="54"/>
+    <circle cx="-62" cy="14" r="42"/>
+    <circle cx="58" cy="10" r="48"/>
+    <rect x="-104" y="-8" width="208" height="60" rx="30"/>
+  </g>
+  <g fill="#ffffff" transform="translate(845,322) scale(0.92)">
+    <ellipse cx="0" cy="0" rx="102" ry="54"/>
+    <circle cx="-62" cy="14" r="42"/>
+    <circle cx="58" cy="10" r="48"/>
+    <rect x="-104" y="-8" width="208" height="60" rx="30"/>
+  </g>
+
+  <!-- location pin -->
+  <g transform="translate(1005,520)">
+    <ellipse cx="0" cy="10" rx="36" ry="11" fill="#000000" opacity="0.35"/>
+    <path d="M0,0 C-18,-30 -40,-52 -40,-80 A40,40 0 1 1 40,-80 C40,-52 18,-30 0,0 Z" fill="#64b5f6"/>
+    <circle cx="0" cy="-80" r="15" fill="#10161f"/>
+  </g>
+
+  <!-- brand icon: mini sun behind mini cloud -->
+  <g transform="translate(128,228)">
+    <circle cx="0" cy="0" r="30" fill="#ffca28"/>
+    <g stroke="#ffca28" stroke-width="6" stroke-linecap="round">
+      <line x1="0" y1="-42" x2="0" y2="-52"/>
+      <line x1="42" y1="0" x2="52" y2="0"/>
+      <line x1="-42" y1="0" x2="-52" y2="0"/>
+      <line x1="30" y1="-30" x2="37" y2="-37"/>
+      <line x1="-30" y1="-30" x2="-37" y2="-37"/>
+    </g>
+    <g fill="#eef4fa" transform="translate(6,26) scale(0.52)">
+      <ellipse cx="0" cy="0" rx="95" ry="50"/>
+      <circle cx="-58" cy="12" r="38"/>
+      <circle cx="55" cy="8" r="44"/>
+      <rect x="-98" y="-8" width="196" height="56" rx="28"/>
+    </g>
+  </g>
+
+  <!-- text block -->
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+    <text x="196" y="262" font-size="88" font-weight="700" fill="#dce6f0">Fairweather</text>
+    <rect x="90" y="292" width="132" height="7" rx="3.5" fill="#64b5f6"/>
+    <text x="90" y="356" font-size="31" fill="#8ba0b5">Global forecasts, severe-weather alerts, radar,</text>
+    <text x="90" y="400" font-size="31" fill="#8ba0b5">air quality, marine conditions &#38; space weather.</text>
+    <text x="90" y="452" font-size="31" fill="#8ba0b5">Free, no sign-up, open data sources.</text>
+    <text x="90" y="545" font-size="33" font-weight="600" fill="#64b5f6">dailybuild.org/fairweather</text>
+  </g>
+  </g>
+</svg>
