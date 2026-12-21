@@ -1,10 +1,9 @@
 /**
- * Extras tab — air quality, marine conditions, and river discharge
- * (Open-Meteo sibling APIs). Each renderer tolerates null data (inland
- * locations have no marine data, small rivers may have no discharge model).
+ * Extras tab — air quality and marine conditions (Open-Meteo sibling APIs).
+ * Each renderer tolerates null data (inland locations have no marine data).
  */
 
-import { formatWaveHeight, formatDischarge } from '../core/units.js';
+import { formatWaveHeight } from '../core/units.js';
 import { mutedNote } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -64,47 +63,4 @@ export function renderMarine(marine, units, error = '') {
   statRow(grid, 'Swell height', formatWaveHeight(marine.swellHeightM, units));
   statRow(grid, 'Wave period',
     marine.wavePeriodS === null ? '--' : `${marine.wavePeriodS.toFixed(1)} s`);
-}
-
-export function renderFlood(flood, units, error = '') {
-  const content = $('flood-content');
-  content.innerHTML = '';
-  if (error) { content.appendChild(mutedNote(`Unavailable: ${error}`)); return; }
-  if (!flood || !flood.days.length) {
-    content.appendChild(mutedNote('No river discharge data for this location.'));
-    return;
-  }
-  // River identification — nearest named waterway to the modelled grid cell.
-  // All external text goes through textContent (mutedNote / direct assignment).
-  if (flood.river) {
-    const p = document.createElement('p');
-    p.textContent = `River: ${flood.river.name}` +
-      (flood.river.waterway ? ` (${flood.river.waterway})` : '') +
-      ` — ~${Math.round(flood.river.distanceKm)} km away`;
-    content.appendChild(p);
-    content.appendChild(mutedNote(
-      'Nearest named waterway (OpenStreetMap). Discharge is modelled for the ' +
-      'surrounding grid cell, which may be a different river.'));
-  } else if (flood.riverError) {
-    content.appendChild(mutedNote(`River name unavailable: ${flood.riverError}`));
-  } else {
-    content.appendChild(mutedNote('No named waterway found within 25 km (OpenStreetMap).'));
-  }
-  const table = document.createElement('table');
-  table.innerHTML =
-    '<thead><tr><th>Day</th><th>Discharge</th><th>vs. mean</th></tr></thead><tbody></tbody>';
-  const tbody = table.querySelector('tbody');
-  for (const day of flood.days) {
-    const tr = document.createElement('tr');
-    const pct = (day.discharge !== null && day.mean) ?
-      `${Math.round((day.discharge / day.mean) * 100)}%` : '--';
-    tr.innerHTML = '<td></td><td></td><td></td>';
-    const cells = tr.querySelectorAll('td');
-    cells[0].textContent = day.date;
-    cells[1].textContent = formatDischarge(day.discharge, units);
-    cells[2].textContent = pct;
-    tbody.appendChild(tr);
-  }
-  content.appendChild(table);
-  content.appendChild(mutedNote('Modelled river discharge (GloFAS) — not a flood warning.'));
 }

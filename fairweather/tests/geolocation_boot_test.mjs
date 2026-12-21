@@ -57,13 +57,9 @@ const extrasFixtures = {
     readFileSync(new URL('./fixtures/openmeteo_airquality_berlin.json', import.meta.url), 'utf8')),
   'marine-api.open-meteo.com': JSON.parse(
     readFileSync(new URL('./fixtures/openmeteo_marine_baltic.json', import.meta.url), 'utf8')),
-  'flood-api.open-meteo.com': JSON.parse(
-    readFileSync(new URL('./fixtures/openmeteo_flood_berlin.json', import.meta.url), 'utf8')),
 };
 const insightFixture = JSON.parse(
   readFileSync(new URL('./fixtures/nasa_insight_mars.json', import.meta.url), 'utf8'));
-const overpassFixture = JSON.parse(
-  readFileSync(new URL('./fixtures/overpass_rivers_berlin.json', import.meta.url), 'utf8'));
 const reverseFixtures = {
   '43.65333': JSON.parse(
     readFileSync(new URL('./fixtures/reverse_geocode_toronto.json', import.meta.url), 'utf8')),
@@ -77,9 +73,6 @@ function makeFetchStub(fetchCalls) {
     fetchCalls.push(u);
     if (u.includes('api.nasa.gov')) {
       return { ok: true, status: 200, json: async () => insightFixture };
-    }
-    if (u.includes('overpass')) {
-      return { ok: true, status: 200, json: async () => overpassFixture };
     }
     if (u.includes('gibs.earthdata.nasa.gov')) {
       return { ok: true }; // HEAD frame probes — clouds are enabled by default
@@ -122,7 +115,7 @@ async function runBoot(opts) {
     window: {},
     localStorage: {
       getItem: () => null, // first visit — no saved settings
-      // Only record the settings key — the river-name cache also writes here.
+      // Only record the settings key.
       setItem: (k, v) => { if (k === 'fairweather.settings') savedSettings.push(JSON.parse(v)); },
       removeItem: () => {},
     },

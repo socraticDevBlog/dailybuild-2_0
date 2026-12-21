@@ -8,7 +8,7 @@
  *   2. hazard popups — javascript: URLs must not produce links, https URLs
  *      must keep rel="noopener", malicious titles must be HTML-escaped;
  *   3. aurora popups — external values coerced to numbers, DOM + textContent;
- *   4. error notes (Mars/flood/air-quality) — payloads via textContent only,
+ *   4. error notes (Mars/air-quality) — payloads via textContent only,
  *      never innerHTML.
  *
  * Run: node --test tests/security_test.mjs
@@ -111,7 +111,7 @@ globalThis.fetch = async (url) => {
 // Import the real modules only after the fakes are in place.
 const map = await import('../js/ui/map.js');
 const { renderMars } = await import('../js/ui/space.js');
-const { renderFlood, renderAirQuality } = await import('../js/ui/extras.js');
+const { renderAirQuality } = await import('../js/ui/extras.js');
 const { mutedNote } = await import('../js/ui/dom.js');
 
 const chicago = {
@@ -164,12 +164,6 @@ test('error notes render payloads via textContent, never innerHTML', () => {
     'Mars error must not pass through innerHTML');
   assert.ok(marsContent.children.some((c) => c.textContent.includes(PAYLOAD)),
     'Mars error text present via textContent');
-
-  renderFlood(null, 'metric', PAYLOAD);
-  const floodContent = elements.get('flood-content');
-  assert.ok(!floodContent._innerHTMLSets.some((h) => h.includes('onerror')),
-    'flood error must not pass through innerHTML');
-  assert.ok(floodContent.children.some((c) => c.textContent.includes(PAYLOAD)));
 
   renderAirQuality(null, 'metric', PAYLOAD);
   const aqNote = elements.get('aq-note');

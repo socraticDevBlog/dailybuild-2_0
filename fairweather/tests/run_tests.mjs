@@ -15,13 +15,13 @@ import { dirname, join } from 'node:path';
 import {
   celsiusToFahrenheit, kmhToMph, hpaToInHg, calculateDewPointC,
   compassDirection, formatTemp, formatPressure, UnitSystem,
-  prefersFahrenheit, defaultUnitsForCountry, formatWaveHeight, formatDischarge,
+  prefersFahrenheit, defaultUnitsForCountry, formatWaveHeight,
 } from '../js/core/units.js';
 import { weatherCodeDescription, weatherCodeCategory, WeatherCategory } from '../js/core/weatherCodes.js';
 import { calculateMoonInfo } from '../js/core/moon.js';
 import { buildDayPlainForecast } from '../js/core/narrative.js';
 import { pointInRing, pointInGeometry, bboxAround } from '../js/core/geo.js';
-import { parseForecast, makeLocation, parseAirQuality, parseMarine, parseFlood } from '../js/services/openMeteo.js';
+import { parseForecast, makeLocation, parseAirQuality, parseMarine } from '../js/services/openMeteo.js';
 import { parseNwsAlerts } from '../js/services/alerts/nwsProvider.js';
 import { parseEcccAlerts } from '../js/services/alerts/ecccProvider.js';
 import { alertProviderFor } from '../js/services/alerts/registry.js';
@@ -37,8 +37,6 @@ import { parseEonet, parseUsgs, distanceKm, fetchHazards } from '../js/services/
 import { europeanAqiLabel, usAqiLabel } from '../js/ui/extras.js';
 import { parseMarsWeather, fetchMarsWeather } from '../js/services/space.js';
 import { safeExternalUrl } from '../js/ui/map.js';
-import { buildOverpassQuery, parseOverpassRivers, fetchNearestRiver } from '../js/services/river.js';
-import { pointToPolylineDistanceKm } from '../js/core/geo.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -414,7 +412,7 @@ test('GIBS overlay layers build tile layers with the right cadence', async () =>
   await assert.rejects(() => createGibsOverlayLayer(L, 'bogus', { fetchFn }), /unknown GIBS overlay/);
 });
 
-// ---------- Extras: air quality, marine, flood ----------
+// ---------- Extras: air quality, marine ----------
 
 test('air quality parser maps Open-Meteo response', () => {
   const aq = parseAirQuality(fixture('openmeteo_airquality_berlin.json'));
@@ -433,179 +431,6 @@ test('marine parser maps Open-Meteo response', () => {
   assert.throws(() => parseMarine({}), /Could not parse/);
 });
 
-test('flood parser maps 7 days of river discharge', () => {
-  const f = parseFlood(fixture('openmeteo_flood_berlin.json'));
-  assert.equal(f.days.length, 7);
-  assert.equal(f.days[0].date, '2026-12-20');
-  assert.equal(f.days[0].discharge, 0.24);
-  assert.equal(f.days[0].mean, 0.24);
-  assert.equal(f.latitude, 52.525, 'grid-cell latitude kept for river lookup');
-  assert.equal(f.longitude, 13.425003, 'grid-cell longitude kept for river lookup');
-  assert.throws(() => parseFlood({}), /Could not parse/);
-});
-
-// ---------- River names (OpenStreetMap / Overpass) ----------
-// Fixture is synthesized in Overpass's documented response format — the dev
-// sandbox could not reach a global Overpass instance (main instance blocked,
-// mirrors down); the envelope shape was captured live from overpass.osm.ch.
-
-test('Overpass query targets named waterways around the point', () => {
-  const q = buildOverpassQuery(52.525, 13.425);
-  assert.ok(q.includes('around:8000,52.525,13.425'));
-  assert.ok(q.includes('[waterway][name]'));
-  assert.ok(q.includes('out tags geom 25'), 'full geometry for true distance');
-  assert.ok(q.startsWith('[out:json]'));
-});
-
-test('point-to-polyline distance: on-line, offset, endpoint clamp, degenerate', () => {
-  const line = [{ lat: 0, lon: -1 }, { lat: 0, lon: 1 }];
-  assert.equal(pointToPolylineDistanceKm(0, 0, line), 0, 'point on the line');
-  const d = pointToPolylineDistanceKm(0.01, 0, line);
-  assert.ok(Math.abs(d - 1.1057) < 0.01, `0.01° latitude ≈ 1.106 km (got ${d})`);
-  const endD = pointToPolylineDistanceKm(0, 0, [{ lat: 0, lon: 1 }, { lat: 0, lon: 2 }]);
-  assert.ok(Math.abs(endD - 111.19) < 0.5, `clamps to nearest endpoint (got ${endD})`);
-  assert.equal(pointToPolylineDistanceKm(0, 0, [{ lat: 0, lon: 0 }]), null, '<2 vertices');
-  assert.equal(pointToPolylineDistanceKm(0, 0, []), null);
-});
-
-test('Overpass parser picks the nearest named waterway by true geometry', () => {
-  const best = parseOverpassRivers(fixture('overpass_rivers_berlin.json'), 52.525, 13.425);
-  assert.equal(best.name, 'Spree');
-  assert.equal(best.waterway, 'river');
-  assert.ok(best.distanceKm < 0.5, `geometry passes very close (got ${best.distanceKm} km)`);
-  // The unnamed stream in the fixture is nearer still — it must be skipped.
-  assert.equal(parseOverpassRivers({ elements: [] }, 52.525, 13.425), null);
-  assert.equal(parseOverpassRivers({}, 52.525, 13.425), null);
-  const unnamed = { elements: [{ type: 'way', tags: { waterway: 'stream' },
-    geometry: [{ lat: 52.525, lon: 13.425 }, { lat: 52.526, lon: 13.426 }] }] };
-  assert.equal(parseOverpassRivers(unnamed, 52.525, 13.425), null);
-});
-
-test('Overpass parser prefers name:en and falls back to way center', () => {
-  const bilingual = { elements: [{
-    type: 'way',
-    tags: { name: 'Fleuve Saint-Laurent', 'name:en': 'Saint Lawrence River', waterway: 'river' },
-    geometry: [{ lat: 46.800, lon: -71.200 }, { lat: 46.810, lon: -71.190 }],
-  }] };
-  const best = parseOverpassRivers(bilingual, 46.8, -71.2);
-  assert.equal(best.name, 'Saint Lawrence River', 'name:en preferred over French name');
-
-  const centerOnly = { elements: [{
-    type: 'way', tags: { name: 'CenterOnly Brook', waterway: 'stream' },
-    center: { lat: 52.53, lon: 13.43 },
-  }] };
-  const c = parseOverpassRivers(centerOnly, 52.525, 13.425);
-  assert.equal(c.name, 'CenterOnly Brook', 'center fallback when geometry absent');
-  assert.ok(c.distanceKm > 0.3 && c.distanceKm < 1.0);
-});
-
-test('Overpass parser trusts geometry over a misleading way center', () => {
-  // Way A: center 100 km away, but its geometry passes through the query point.
-  // Way B: center nearby, but its geometry is 100 km away.
-  const data = { elements: [
-    { type: 'way', tags: { name: 'A', waterway: 'river' },
-      center: { lat: 53.5, lon: 13.4 },
-      geometry: [{ lat: 52.52, lon: 13.42 }, { lat: 52.525, lon: 13.425 }, { lat: 52.53, lon: 13.43 }] },
-    { type: 'way', tags: { name: 'B', waterway: 'river' },
-      center: { lat: 52.53, lon: 13.43 },
-      geometry: [{ lat: 53.5, lon: 13.4 }, { lat: 53.51, lon: 13.41 }] },
-  ] };
-  const best = parseOverpassRivers(data, 52.525, 13.425);
-  assert.equal(best.name, 'A', 'true geometry distance beats misleading center');
-  assert.ok(best.distanceKm < 0.01);
-});
-
-test('fetchNearestRiver falls back across instances and degrades honestly', async () => {
-  const fixtureData = fixture('overpass_rivers_berlin.json');
-  const calls = [];
-  const deadHosts = new Set(['overpass-api.de', 'z.overpass-api.de', 'lz4.overpass-api.de']);
-  // First three instances fail, fourth (kumi mirror) answers → fallback works.
-  const flaky = async (url) => {
-    const u = String(url);
-    calls.push(new URL(u).hostname);
-    if (deadHosts.has(new URL(u).hostname)) return { ok: false, status: 500 };
-    return { ok: true, status: 200, json: async () => fixtureData };
-  };
-  const best = await fetchNearestRiver(52.525, 13.425, { fetchFn: flaky, cache: false });
-  assert.equal(best.name, 'Spree');
-  assert.equal(calls.length, 4, 'tried main + 2 secondaries, then mirror');
-
-  // Instance answers with no waterways nearby at 8 km → one wider 25 km pass,
-  // then null when that is empty too (one call per tier, first instance each).
-  const radii = [];
-  let emptyCalls = 0;
-  const empty = async (url) => {
-    emptyCalls++;
-    radii.push(new URL(String(url)).searchParams.get('data'));
-    return { ok: true, status: 200, json: async () => ({ elements: [] }) };
-  };
-  assert.equal(await fetchNearestRiver(52.525, 13.425, { fetchFn: empty, cache: false }), null);
-  assert.equal(emptyCalls, 2, 'one authoritative empty answer per radius tier');
-  assert.ok(radii[0].includes('around:8000') && radii[1].includes('around:25000'),
-    'second pass uses the wider radius');
-
-  // Empty at 8 km but a river found at 25 km → the wider pass wins.
-  let widenCalls = 0;
-  const widening = async (url) => {
-    widenCalls++;
-    const data = new URL(String(url)).searchParams.get('data');
-    if (data.includes('around:8000')) return { ok: true, status: 200, json: async () => ({ elements: [] }) };
-    return { ok: true, status: 200, json: async () => fixtureData };
-  };
-  const wide = await fetchNearestRiver(52.525, 13.425, { fetchFn: widening, cache: false });
-  assert.equal(wide.name, 'Spree', 'river found by the wider 25 km pass');
-  assert.equal(widenCalls, 2, 'narrow pass empty, wide pass found it');
-
-  // Every instance fails → throws a friendly error after trying all six.
-  let downCalls = 0;
-  const down = async () => { downCalls++; return { ok: false, status: 503 }; };
-  await assert.rejects(
-    () => fetchNearestRiver(52.525, 13.425, { fetchFn: down, cache: false }),
-    /Overpass unreachable or rate-limited/,
-  );
-  assert.equal(downCalls, 6, 'all six instances tried');
-
-  // 200 with a non-JSON body (broken-DB HTML error page) → moves on, then fails.
-  const xhtml = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } });
-  await assert.rejects(
-    () => fetchNearestRiver(52.525, 13.425, { fetchFn: xhtml, cache: false }),
-    /Overpass unreachable or rate-limited/,
-  );
-});
-
-test('fetchNearestRiver caches results in localStorage', async () => {
-  const store = new Map();
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true, writable: true,
-    value: {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => store.set(k, v),
-      removeItem: (k) => store.delete(k),
-    },
-  });
-  try {
-    let calls = 0;
-    const fetchFn = async () => {
-      calls++;
-      return { ok: true, status: 200, json: async () => fixture('overpass_rivers_berlin.json') };
-    };
-    const first = await fetchNearestRiver(52.525, 13.425, { fetchFn });
-    const second = await fetchNearestRiver(52.525, 13.425, { fetchFn });
-    assert.equal(first.name, 'Spree');
-    assert.equal(second.name, 'Spree');
-    assert.equal(calls, 1, 'second lookup served from cache, no network');
-    await fetchNearestRiver(48.575, 13.425, { fetchFn });
-    assert.equal(calls, 2, 'different coordinates are a cache miss');
-    // cache: false bypasses the cache entirely
-    await fetchNearestRiver(52.525, 13.425, { fetchFn, cache: false });
-    assert.equal(calls, 3, 'cache: false always queries');
-  } finally {
-    if (original) Object.defineProperty(globalThis, 'localStorage', original);
-    else delete globalThis.localStorage;
-  }
-});
-
 test('AQI band labels and extra unit formats', () => {
   assert.equal(europeanAqiLabel(15), 'Good');
   assert.equal(europeanAqiLabel(45), 'Moderate');
@@ -619,9 +444,6 @@ test('AQI band labels and extra unit formats', () => {
   assert.equal(formatWaveHeight(2, UnitSystem.METRIC), '2.0 m');
   assert.equal(formatWaveHeight(2, UnitSystem.US), '6.6 ft');
   assert.equal(formatWaveHeight(null, UnitSystem.US), '--');
-  assert.equal(formatDischarge(0.24, UnitSystem.METRIC), '0.24 m³/s');
-  assert.equal(formatDischarge(100, UnitSystem.US), '3,531 cfs');
-  assert.equal(formatDischarge(null, UnitSystem.METRIC), '--');
 });
 
 // ---------- Aurora oval (NOAA SWPC) ----------

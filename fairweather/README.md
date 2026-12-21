@@ -46,8 +46,12 @@ node tests/bundle_boot_test.mjs     # executes the entire single-file bundle in 
 ```
 index.html · css/app.css (3 themes ported from theme_manager.cpp)
 fairweather.html               generated single-file bundle (double-click to run)
+og-image.png                   Open Graph social card (1200×630) referenced by index.html meta tags
 vendor/leaflet/                vendored Leaflet 1.9.4 (js, css, images) — no CDN
 tools/build_bundle.mjs         dev-time bundler: ES modules → single classic script
+tools/og-card.svg             OG card source artwork — regenerate with:
+                               qlmanage -t -s 1200 -o /tmp/og tools/og-card.svg && \ 
+                               sips -c 630 1200 /tmp/og/og-card.svg.png && cp /tmp/og/og-card.svg.png og-image.png
 js/
 ├── main.js                 bootstrap: tabs, locations, refresh loop, dialogs
 ├── state.js                settings persistence (localStorage, mirrors AppSettings)
@@ -121,7 +125,6 @@ No changes to `main.js` or any view are needed. The same steps apply for the UK 
 | IEM NEXRAD (US) | `mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/…` | `*` |
 | RainViewer (global) | `api.rainviewer.com/public/weather-maps.json` + tiles | `*` |
 | OpenStreetMap base | `tile.openstreetmap.org` | images via `<img>` |
-| River names (OSM waterways) | `overpass-api.de/api/interpreter` (+ `z.`/`lz4.overpass-api.de`, `overpass.kumi.systems`, `overpass.private.coffee`, `overpass.nchc.org.tw` mirrors, tried in order) | `*` verified on mirrors; main instance blocked from the dev sandbox — works from browsers. Two radius tiers (8 km, then 25 km if empty); results cached 30 days in localStorage |
 
 ## Security & privacy notes
 
