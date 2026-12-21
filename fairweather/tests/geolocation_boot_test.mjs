@@ -122,7 +122,8 @@ async function runBoot(opts) {
     window: {},
     localStorage: {
       getItem: () => null, // first visit — no saved settings
-      setItem: (_k, v) => savedSettings.push(JSON.parse(v)),
+      // Only record the settings key — the river-name cache also writes here.
+      setItem: (k, v) => { if (k === 'fairweather.settings') savedSettings.push(JSON.parse(v)); },
       removeItem: () => {},
     },
     L: deepStub(),

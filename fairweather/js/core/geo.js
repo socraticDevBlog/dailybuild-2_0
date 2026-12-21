@@ -66,3 +66,31 @@ export function distanceKm(lat1, lon1, lat2, lon2) {
     Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+
+/**
+ * Minimum distance (km) from a point to a polyline, using an equirectangular
+ * approximation around the point (accurate at city scales). Returns null for
+ * fewer than 2 vertices.
+ * @param {number} lat @param {number} lon
+ * @param {Array<{lat:number, lon:number}>} coords polyline vertices
+ */
+export function pointToPolylineDistanceKm(lat, lon, coords) {
+  if (!Array.isArray(coords) || coords.length < 2) return null;
+  const rad = Math.PI / 180;
+  const kx = 111.32 * Math.cos(lat * rad);
+  const ky = 110.57;
+  // Local km coordinates with the query point at the origin.
+  const pts = coords.map((c) => ({ x: (c.lon - lon) * kx, y: (c.lat - lat) * ky }));
+  let best = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const ax = pts[i].x, ay = pts[i].y;
+    const dx = pts[i + 1].x - ax, dy = pts[i + 1].y - ay;
+    const lenSq = dx * dx + dy * dy;
+    // Project the origin onto the segment, clamped to its endpoints.
+    let t = lenSq === 0 ? 0 : -(ax * dx + ay * dy) / lenSq;
+    t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best) best = d;
+  }
+  return best === Infinity ? null : best;
+}

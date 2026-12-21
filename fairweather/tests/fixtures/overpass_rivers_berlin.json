@@ -9,31 +9,47 @@
     {
       "type": "way",
       "id": 1001,
-      "tags": { "name": "Spree", "waterway": "river" },
-      "center": { "lat": 52.5301, "lon": 13.4212 }
+      "tags": { "name": "Spree", "name:en": "Spree", "waterway": "river" },
+      "geometry": [
+        { "lat": 52.5301, "lon": 13.4212 },
+        { "lat": 52.5255, "lon": 13.4248 },
+        { "lat": 52.5210, "lon": 13.4300 }
+      ]
     },
     {
       "type": "way",
       "id": 1002,
-      "tags": { "name": "Landwehrkanal", "waterway": "canal" },
-      "center": { "lat": 52.5012, "lon": 13.4201 }
+      "tags": { "name": "Landwehrkanal", "name:en": "Landwehr Canal", "waterway": "canal" },
+      "geometry": [
+        { "lat": 52.5012, "lon": 13.4201 },
+        { "lat": 52.4980, "lon": 13.4300 },
+        { "lat": 52.4950, "lon": 13.4400 }
+      ]
     },
     {
       "type": "way",
       "id": 1003,
       "tags": { "name": "Panke", "waterway": "river" },
-      "center": { "lat": 52.5639, "lon": 13.4012 }
+      "geometry": [
+        { "lat": 52.5639, "lon": 13.4012 },
+        { "lat": 52.5700, "lon": 13.4100 },
+        { "lat": 52.5800, "lon": 13.4200 }
+      ]
     },
     {
       "type": "way",
       "id": 1004,
       "tags": { "waterway": "stream" },
-      "center": { "lat": 52.5201, "lon": 13.4201 }
+      "geometry": [
+        { "lat": 52.5252, "lon": 13.4251 },
+        { "lat": 52.5248, "lon": 13.4249 }
+      ]
     },
     {
       "type": "way",
       "id": 1005,
-      "tags": { "name": "NoCenter Creek", "waterway": "stream" }
+      "tags": { "name": "CenterOnly Brook", "waterway": "stream" },
+      "center": { "lat": 52.5300, "lon": 13.4300 }
     }
   ]
 }

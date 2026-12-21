@@ -88,7 +88,7 @@ export function renderFlood(flood, units, error = '') {
   } else if (flood.riverError) {
     content.appendChild(mutedNote(`River name unavailable: ${flood.riverError}`));
   } else {
-    content.appendChild(mutedNote('No named waterway found nearby (OpenStreetMap).'));
+    content.appendChild(mutedNote('No named waterway found within 25 km (OpenStreetMap).'));
   }
   const table = document.createElement('table');
   table.innerHTML =
