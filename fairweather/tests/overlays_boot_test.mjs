@@ -126,6 +126,8 @@ const extrasFixtures = {
 };
 const insightFixture = JSON.parse(
   readFileSync(new URL('./fixtures/nasa_insight_mars.json', import.meta.url), 'utf8'));
+const overpassFixture = JSON.parse(
+  readFileSync(new URL('./fixtures/overpass_rivers_berlin.json', import.meta.url), 'utf8'));
 
 const fetchCalls = [];
 let gibsProbes = 0;
@@ -134,6 +136,9 @@ const fetchStub = async (url, opts) => {
   fetchCalls.push({ url: u, method: opts?.method ?? 'GET' });
   if (u.includes('api.nasa.gov')) {
     return { ok: true, status: 200, json: async () => insightFixture };
+  }
+  if (u.includes('overpass')) {
+    return { ok: true, status: 200, json: async () => overpassFixture };
   }
   if (u.includes('gibs.earthdata.nasa.gov')) {
     gibsProbes++; // simulate latency: first two probed frames don't exist

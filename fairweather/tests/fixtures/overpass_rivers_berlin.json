@@ -1,0 +1,39 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API — fixture synthesized in the documented response format (dev sandbox could not reach a global instance; envelope shape captured live from overpass.osm.ch)",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-20T00:00:00Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "way",
+      "id": 1001,
+      "tags": { "name": "Spree", "waterway": "river" },
+      "center": { "lat": 52.5301, "lon": 13.4212 }
+    },
+    {
+      "type": "way",
+      "id": 1002,
+      "tags": { "name": "Landwehrkanal", "waterway": "canal" },
+      "center": { "lat": 52.5012, "lon": 13.4201 }
+    },
+    {
+      "type": "way",
+      "id": 1003,
+      "tags": { "name": "Panke", "waterway": "river" },
+      "center": { "lat": 52.5639, "lon": 13.4012 }
+    },
+    {
+      "type": "way",
+      "id": 1004,
+      "tags": { "waterway": "stream" },
+      "center": { "lat": 52.5201, "lon": 13.4201 }
+    },
+    {
+      "type": "way",
+      "id": 1005,
+      "tags": { "name": "NoCenter Creek", "waterway": "stream" }
+    }
+  ]
+}

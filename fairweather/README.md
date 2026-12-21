@@ -121,6 +121,7 @@ No changes to `main.js` or any view are needed. The same steps apply for the UK 
 | IEM NEXRAD (US) | `mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/…` | `*` |
 | RainViewer (global) | `api.rainviewer.com/public/weather-maps.json` + tiles | `*` |
 | OpenStreetMap base | `tile.openstreetmap.org` | images via `<img>` |
+| River names (OSM waterways) | `overpass-api.de/api/interpreter` (+ `overpass.kumi.systems`, `overpass.private.coffee` mirrors, tried in order) | `*` verified on mirrors; main instance blocked from the dev sandbox — works from browsers |
 
 ## Security & privacy notes
 

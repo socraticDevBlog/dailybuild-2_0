@@ -11,18 +11,13 @@
  *   url, source }
  */
 
+import { distanceKm } from '../core/geo.js';
+
+// Re-exported for callers that imported it from here before it moved to core/geo.js.
+export { distanceKm };
+
 const EONET_URL = 'https://eonet.gsfc.nasa.gov/api/v3/events';
 const USGS_URL = 'https://earthquake.usgs.gov/fdsnws/event/1/query';
-
-/** Great-circle distance in km (haversine). */
-export function distanceKm(lat1, lon1, lat2, lon2) {
-  const rad = Math.PI / 180;
-  const dLat = (lat2 - lat1) * rad;
-  const dLon = (lon2 - lon1) * rad;
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 /** Pure parser — unit-testable against fixtures. */
 export function parseEonet(data) {

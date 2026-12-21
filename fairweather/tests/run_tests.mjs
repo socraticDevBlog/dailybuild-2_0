@@ -37,6 +37,7 @@ import { parseEonet, parseUsgs, distanceKm, fetchHazards } from '../js/services/
 import { europeanAqiLabel, usAqiLabel } from '../js/ui/extras.js';
 import { parseMarsWeather, fetchMarsWeather } from '../js/services/space.js';
 import { safeExternalUrl } from '../js/ui/map.js';
+import { buildOverpassQuery, parseOverpassRivers, fetchNearestRiver } from '../js/services/river.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -437,7 +438,65 @@ test('flood parser maps 7 days of river discharge', () => {
   assert.equal(f.days[0].date, '2026-12-20');
   assert.equal(f.days[0].discharge, 0.24);
   assert.equal(f.days[0].mean, 0.24);
+  assert.equal(f.latitude, 52.525, 'grid-cell latitude kept for river lookup');
+  assert.equal(f.longitude, 13.425003, 'grid-cell longitude kept for river lookup');
   assert.throws(() => parseFlood({}), /Could not parse/);
+});
+
+// ---------- River names (OpenStreetMap / Overpass) ----------
+// Fixture is synthesized in Overpass's documented response format — the dev
+// sandbox could not reach a global Overpass instance (main instance blocked,
+// mirrors down); the envelope shape was captured live from overpass.osm.ch.
+
+test('Overpass query targets named waterways around the point', () => {
+  const q = buildOverpassQuery(52.525, 13.425);
+  assert.ok(q.includes('around:15000,52.525,13.425'));
+  assert.ok(q.includes('[waterway][name]'));
+  assert.ok(q.includes('out tags center 30'));
+  assert.ok(q.startsWith('[out:json]'));
+});
+
+test('Overpass parser picks the nearest named waterway', () => {
+  const best = parseOverpassRivers(fixture('overpass_rivers_berlin.json'), 52.525, 13.425);
+  assert.equal(best.name, 'Spree');
+  assert.equal(best.waterway, 'river');
+  assert.ok(best.distanceKm > 0.3 && best.distanceKm < 1.5, `distance sane (got ${best.distanceKm})`);
+  // Unnamed elements and elements without a center are skipped (fixture has both).
+  assert.notEqual(best.name, 'NoCenter Creek');
+  assert.equal(parseOverpassRivers({ elements: [] }, 52.525, 13.425), null);
+  assert.equal(parseOverpassRivers({}, 52.525, 13.425), null);
+  // Only unnamed waterways nearby → null.
+  const unnamed = { elements: [{ type: 'way', tags: { waterway: 'stream' }, center: { lat: 52.5, lon: 13.4 } }] };
+  assert.equal(parseOverpassRivers(unnamed, 52.525, 13.425), null);
+});
+
+test('fetchNearestRiver falls back across instances and degrades honestly', async () => {
+  const fixtureData = fixture('overpass_rivers_berlin.json');
+  const calls = [];
+  // First instance fails, second answers → fallback works.
+  const flaky = async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.includes('overpass-api.de')) return { ok: false, status: 500 };
+    return { ok: true, status: 200, json: async () => fixtureData };
+  };
+  const best = await fetchNearestRiver(52.525, 13.425, { fetchFn: flaky });
+  assert.equal(best.name, 'Spree');
+  assert.equal(calls.length, 2, 'tried main instance, then mirror');
+
+  // Instance answers with no waterways nearby → null, no further mirrors tried.
+  let emptyCalls = 0;
+  const empty = async () => { emptyCalls++; return { ok: true, status: 200, json: async () => ({ elements: [] }) }; };
+  assert.equal(await fetchNearestRiver(52.525, 13.425, { fetchFn: empty }), null);
+  assert.equal(emptyCalls, 1, 'authoritative empty answer stops the fallback chain');
+
+  // Every instance fails → throws (caller degrades gracefully).
+  const down = async () => ({ ok: false, status: 503 });
+  await assert.rejects(() => fetchNearestRiver(52.525, 13.425, { fetchFn: down }), /all Overpass instances/);
+
+  // 200 with a non-JSON body (broken-DB XHTML error page) → moves on, then fails.
+  const xhtml = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+  await assert.rejects(() => fetchNearestRiver(52.525, 13.425, { fetchFn: xhtml }), /all Overpass instances/);
 });
 
 test('AQI band labels and extra unit formats', () => {

@@ -220,5 +220,7 @@ export function parseFlood(data) {
     discharge: d.river_discharge?.[i] ?? null,
     mean: d.river_discharge_mean?.[i] ?? null,
   }));
-  return { days };
+  // Grid-cell coordinates the discharge refers to (snapped by the API) —
+  // used to look up the nearest named river via OpenStreetMap.
+  return { days, latitude: data.latitude ?? null, longitude: data.longitude ?? null };
 }

@@ -17,6 +17,7 @@ import { renderOverview } from './ui/overview.js';
 import { renderForecast } from './ui/forecast.js';
 import { renderAirQuality, renderMarine, renderFlood } from './ui/extras.js';
 import { fetchMarsWeather } from './services/space.js';
+import { fetchNearestRiver } from './services/river.js';
 import { renderMars, renderMoon } from './ui/space.js';
 import { mutedNote } from './ui/dom.js';
 import { renderAlerts, notifyNewAlerts } from './ui/alerts.js';
@@ -109,6 +110,16 @@ async function refreshExtras(loc, signal) {
     marine: marine.status === 'fulfilled' ? marine.value : null,
     flood: flood.status === 'fulfilled' ? flood.value : null,
   };
+  // River name: nearest named waterway to the flood grid cell (OSM/Overpass).
+  // Non-fatal — discharge still renders when the lookup fails.
+  if (extras.flood && Number.isFinite(extras.flood.latitude) && Number.isFinite(extras.flood.longitude)) {
+    try {
+      extras.flood.river = await fetchNearestRiver(extras.flood.latitude, extras.flood.longitude, { signal });
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+      extras.flood.riverError = err.message;
+    }
+  }
   renderExtras(
     aq.status === 'rejected' ? aq.reason?.message ?? 'error' : '',
     marine.status === 'rejected' ? marine.reason?.message ?? 'error' : '',

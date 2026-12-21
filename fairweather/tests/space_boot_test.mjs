@@ -54,6 +54,9 @@ async function runBoot(nasaResponder) {
     const u = String(url);
     fetchCalls.push(u);
     if (u.includes('api.nasa.gov')) return nasaResponder(u);
+    if (u.includes('overpass')) {
+      return { ok: true, status: 200, json: async () => fixture('overpass_rivers_berlin.json') };
+    }
     if (u.includes('gibs.earthdata.nasa.gov')) return { ok: true };
     if (u.includes('air-quality-api.open-meteo.com')) {
       return { ok: true, status: 200, json: async () => fixture('openmeteo_airquality_berlin.json') };

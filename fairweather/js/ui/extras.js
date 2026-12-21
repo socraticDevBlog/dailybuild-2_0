@@ -74,6 +74,22 @@ export function renderFlood(flood, units, error = '') {
     content.appendChild(mutedNote('No river discharge data for this location.'));
     return;
   }
+  // River identification — nearest named waterway to the modelled grid cell.
+  // All external text goes through textContent (mutedNote / direct assignment).
+  if (flood.river) {
+    const p = document.createElement('p');
+    p.textContent = `River: ${flood.river.name}` +
+      (flood.river.waterway ? ` (${flood.river.waterway})` : '') +
+      ` — ~${Math.round(flood.river.distanceKm)} km away`;
+    content.appendChild(p);
+    content.appendChild(mutedNote(
+      'Nearest named waterway (OpenStreetMap). Discharge is modelled for the ' +
+      'surrounding grid cell, which may be a different river.'));
+  } else if (flood.riverError) {
+    content.appendChild(mutedNote(`River name unavailable: ${flood.riverError}`));
+  } else {
+    content.appendChild(mutedNote('No named waterway found nearby (OpenStreetMap).'));
+  }
   const table = document.createElement('table');
   table.innerHTML =
     '<thead><tr><th>Day</th><th>Discharge</th><th>vs. mean</th></tr></thead><tbody></tbody>';
