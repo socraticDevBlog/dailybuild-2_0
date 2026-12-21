@@ -8,16 +8,15 @@
  */
 
 import { loadSettings, saveSettings, hasSavedSettings, MAX_FAVORITE_LOCATIONS, ThemeId } from './state.js';
-import { searchLocations, fetchWeather, fetchAirQuality, fetchMarine, fetchFlood } from './services/openMeteo.js';
+import { searchLocations, fetchWeather, fetchAirQuality, fetchMarine } from './services/openMeteo.js';
 import { detectCurrentLocation } from './services/geolocation.js';
 import { alertProviderFor } from './services/alerts/registry.js';
 import { radarProviderFor } from './services/radar/registry.js';
 import { UnitSystem, defaultUnitsForCountry } from './core/units.js';
 import { renderOverview } from './ui/overview.js';
 import { renderForecast } from './ui/forecast.js';
-import { renderAirQuality, renderMarine, renderFlood } from './ui/extras.js';
+import { renderAirQuality, renderMarine } from './ui/extras.js';
 import { fetchMarsWeather } from './services/space.js';
-import { fetchNearestRiver } from './services/river.js';
 import { renderMars, renderMoon } from './ui/space.js';
 import { mutedNote } from './ui/dom.js';
 import { renderAlerts, notifyNewAlerts } from './ui/alerts.js';
@@ -27,7 +26,7 @@ const $ = (id) => document.getElementById(id);
 
 let settings = loadSettings();
 let snapshot = null;
-let extras = { airQuality: null, marine: null, flood: null };
+let extras = { airQuality: null, marine: null };
 let mars = null;
 let alerts = [];
 const seenAlertIds = new Set();
@@ -99,39 +98,24 @@ async function refreshAll() {
 
 /** Extras tab data — each source fails independently (allSettled). */
 async function refreshExtras(loc, signal) {
-  const [aq, marine, flood] = await Promise.allSettled([
+  const [aq, marine] = await Promise.allSettled([
     fetchAirQuality(loc, signal),
     fetchMarine(loc, signal),
-    fetchFlood(loc, signal),
   ]);
   if (signal.aborted) return;
   extras = {
     airQuality: aq.status === 'fulfilled' ? aq.value : null,
     marine: marine.status === 'fulfilled' ? marine.value : null,
-    flood: flood.status === 'fulfilled' ? flood.value : null,
   };
-  // River name: nearest hydrometric station (ECCC, Canada) or named waterway
-  // (OSM/Overpass, global fallback) to the flood grid cell.
-  // Non-fatal — discharge still renders when the lookup fails.
-  if (extras.flood && Number.isFinite(extras.flood.latitude) && Number.isFinite(extras.flood.longitude)) {
-    try {
-      extras.flood.river = await fetchNearestRiver(extras.flood.latitude, extras.flood.longitude, { signal });
-    } catch (err) {
-      if (err.name === 'AbortError') throw err;
-      extras.flood.riverError = err.message;
-    }
-  }
   renderExtras(
     aq.status === 'rejected' ? aq.reason?.message ?? 'error' : '',
     marine.status === 'rejected' ? marine.reason?.message ?? 'error' : '',
-    flood.status === 'rejected' ? flood.reason?.message ?? 'error' : '',
   );
 }
 
-function renderExtras(aqError = '', marineError = '', floodError = '') {
+function renderExtras(aqError = '', marineError = '') {
   renderAirQuality(extras.airQuality, settings.units, aqError);
   renderMarine(extras.marine, settings.units, marineError);
-  renderFlood(extras.flood, settings.units, floodError);
 }
 
 /** Space tab — Mars (NASA InSight, fails independently) + Moon (local calc). */

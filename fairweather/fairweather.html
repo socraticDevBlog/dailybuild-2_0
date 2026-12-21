@@ -899,10 +899,6 @@ dialog label { display: block; margin: 10px 0; }
           <p id="marine-note" class="muted"></p>
         </div>
       </div>
-      <div class="card">
-        <h3>River Discharge</h3>
-        <div id="flood-content"><p class="muted">Waiting for data…</p></div>
-      </div>
     </section>
 
     <section id="tab-map" class="tab-panel">
@@ -1121,15 +1117,7 @@ function formatWaveHeight(m, units) {
     : `${m.toFixed(1)} m`;
 }
 
-/** River discharge — m³/s internally, ft³/s (cfs) for US units. */
-function formatDischarge(m3s, units) {
-  if (m3s === null || m3s === undefined) return '--';
-  return units === UnitSystem.US
-    ? `${Math.round(m3s * 35.3147).toLocaleString()} cfs`
-    : `${m3s.toFixed(m3s < 10 ? 2 : 1)} m³/s`;
-}
-
-  Object.assign(exports, { UnitSystem, prefersFahrenheit, defaultUnitsForCountry, celsiusToFahrenheit, kmhToMph, hpaToInHg, mmToInches, calculateDewPointC, compassDirection, formatTemp, formatTempShort, formatWindSpeed, formatWind, formatPressure, formatPrecip, formatWaveHeight, formatDischarge });
+  Object.assign(exports, { UnitSystem, prefersFahrenheit, defaultUnitsForCountry, celsiusToFahrenheit, kmhToMph, hpaToInHg, mmToInches, calculateDewPointC, compassDirection, formatTemp, formatTempShort, formatWindSpeed, formatWind, formatPressure, formatPrecip, formatWaveHeight });
 };
 __modules["js/core/geo.js"] = function(exports, __require) {
 /**
@@ -1201,35 +1189,7 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/**
- * Minimum distance (km) from a point to a polyline, using an equirectangular
- * approximation around the point (accurate at city scales). Returns null for
- * fewer than 2 vertices.
- * @param {number} lat @param {number} lon
- * @param {Array<{lat:number, lon:number}>} coords polyline vertices
- */
-function pointToPolylineDistanceKm(lat, lon, coords) {
-  if (!Array.isArray(coords) || coords.length < 2) return null;
-  const rad = Math.PI / 180;
-  const kx = 111.32 * Math.cos(lat * rad);
-  const ky = 110.57;
-  // Local km coordinates with the query point at the origin.
-  const pts = coords.map((c) => ({ x: (c.lon - lon) * kx, y: (c.lat - lat) * ky }));
-  let best = Infinity;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const ax = pts[i].x, ay = pts[i].y;
-    const dx = pts[i + 1].x - ax, dy = pts[i + 1].y - ay;
-    const lenSq = dx * dx + dy * dy;
-    // Project the origin onto the segment, clamped to its endpoints.
-    let t = lenSq === 0 ? 0 : -(ax * dx + ay * dy) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    const d = Math.hypot(ax + t * dx, ay + t * dy);
-    if (d < best) best = d;
-  }
-  return best === Infinity ? null : best;
-}
-
-  Object.assign(exports, { pointInRing, pointInGeometry, bboxAround, isValidCoordinates, distanceKm, pointToPolylineDistanceKm });
+  Object.assign(exports, { pointInRing, pointInGeometry, bboxAround, isValidCoordinates, distanceKm });
 };
 __modules["js/services/openMeteo.js"] = function(exports, __require) {
   const { isValidCoordinates } = __require("js/core/geo.js");
@@ -1253,7 +1213,6 @@ const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
-const FLOOD_URL = 'https://flood-api.open-meteo.com/v1/flood';
 
 function makeLocationId(name, lat, lon) {
   return `${name.toLowerCase().trim().replace(/\s+/g, '_')}_${lat.toFixed(3)}_${lon.toFixed(3)}`;
@@ -1379,7 +1338,7 @@ function parseForecast(data, location) {
   return snapshot;
 }
 
-// ---------- Extras: air quality, marine, flood (same keyless+CORS pattern) ----------
+// ---------- Extras: air quality, marine (same keyless+CORS pattern) ----------
 
 /** Current air quality (CAMS). Returns { observedAt, pm25, pm10, europeanAqi, usAqi }. */
 async function fetchAirQuality(location, signal) {
@@ -1432,35 +1391,7 @@ function parseMarine(data) {
   };
 }
 
-/** 7-day river discharge (GloFAS). Returns { days: [{ date, discharge, mean }] }. */
-async function fetchFlood(location, signal) {
-  const url = new URL(FLOOD_URL);
-  url.search = new URLSearchParams({
-    latitude: location.latitude.toFixed(5),
-    longitude: location.longitude.toFixed(5),
-    daily: 'river_discharge,river_discharge_mean',
-    forecast_days: '7',
-    timezone: 'auto',
-  });
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`Flood fetch failed: HTTP ${res.status}`);
-  return parseFlood(await res.json());
-}
-
-function parseFlood(data) {
-  const d = data.daily;
-  if (!d || !Array.isArray(d.time)) throw new Error('Could not parse flood response.');
-  const days = d.time.map((date, i) => ({
-    date,
-    discharge: d.river_discharge?.[i] ?? null,
-    mean: d.river_discharge_mean?.[i] ?? null,
-  }));
-  // Grid-cell coordinates the discharge refers to (snapped by the API) —
-  // used to look up the nearest named river via OpenStreetMap.
-  return { days, latitude: data.latitude ?? null, longitude: data.longitude ?? null };
-}
-
-  Object.assign(exports, { makeLocationId, makeLocation, displayName, searchLocations, fetchWeather, parseForecast, fetchAirQuality, parseAirQuality, fetchMarine, parseMarine, fetchFlood, parseFlood });
+  Object.assign(exports, { makeLocationId, makeLocation, displayName, searchLocations, fetchWeather, parseForecast, fetchAirQuality, parseAirQuality, fetchMarine, parseMarine });
 };
 __modules["js/state.js"] = function(exports, __require) {
   const { UnitSystem } = __require("js/core/units.js");
@@ -2562,12 +2493,11 @@ function mutedNote(text) {
   Object.assign(exports, { mutedNote });
 };
 __modules["js/ui/extras.js"] = function(exports, __require) {
-  const { formatWaveHeight, formatDischarge } = __require("js/core/units.js");
+  const { formatWaveHeight } = __require("js/core/units.js");
   const { mutedNote } = __require("js/ui/dom.js");
 /**
- * Extras tab — air quality, marine conditions, and river discharge
- * (Open-Meteo sibling APIs). Each renderer tolerates null data (inland
- * locations have no marine data, small rivers may have no discharge model).
+ * Extras tab — air quality and marine conditions (Open-Meteo sibling APIs).
+ * Each renderer tolerates null data (inland locations have no marine data).
  */
 
 
@@ -2632,57 +2562,7 @@ function renderMarine(marine, units, error = '') {
     marine.wavePeriodS === null ? '--' : `${marine.wavePeriodS.toFixed(1)} s`);
 }
 
-function renderFlood(flood, units, error = '') {
-  const content = $('flood-content');
-  content.innerHTML = '';
-  if (error) { content.appendChild(mutedNote(`Unavailable: ${error}`)); return; }
-  if (!flood || !flood.days.length) {
-    content.appendChild(mutedNote('No river discharge data for this location.'));
-    return;
-  }
-  // River identification — nearest hydrometric station (ECCC, Canada) or
-  // named waterway (OSM) to the modelled grid cell. All external text goes
-  // through textContent (mutedNote / direct assignment).
-  if (flood.river) {
-    const r = flood.river;
-    const p = document.createElement('p');
-    p.textContent = `River: ${r.name}` +
-      (r.waterway ? ` (${r.waterway})` : '') +
-      ` — ~${Math.round(r.distanceKm)} km away`;
-    content.appendChild(p);
-    const origin = r.source === 'eccc'
-      ? `Nearest hydrometric station${r.stationNumber ? ` ${r.stationNumber}` : ''} ` +
-        `(Environment and Climate Change Canada)` +
-        (r.active === false ? ' — station discontinued, but its name still identifies the river' : '')
-      : 'Nearest named waterway (OpenStreetMap)';
-    content.appendChild(mutedNote(
-      `${origin}. Discharge is modelled for the surrounding grid cell, ` +
-      'which may be a different river.'));
-  } else if (flood.riverError) {
-    content.appendChild(mutedNote(`River name unavailable: ${flood.riverError}`));
-  } else {
-    content.appendChild(mutedNote('No named river or hydrometric station found nearby.'));
-  }
-  const table = document.createElement('table');
-  table.innerHTML =
-    '<thead><tr><th>Day</th><th>Discharge</th><th>vs. mean</th></tr></thead><tbody></tbody>';
-  const tbody = table.querySelector('tbody');
-  for (const day of flood.days) {
-    const tr = document.createElement('tr');
-    const pct = (day.discharge !== null && day.mean) ?
-      `${Math.round((day.discharge / day.mean) * 100)}%` : '--';
-    tr.innerHTML = '<td></td><td></td><td></td>';
-    const cells = tr.querySelectorAll('td');
-    cells[0].textContent = day.date;
-    cells[1].textContent = formatDischarge(day.discharge, units);
-    cells[2].textContent = pct;
-    tbody.appendChild(tr);
-  }
-  content.appendChild(table);
-  content.appendChild(mutedNote('Modelled river discharge (GloFAS) — not a flood warning.'));
-}
-
-  Object.assign(exports, { europeanAqiLabel, usAqiLabel, renderAirQuality, renderMarine, renderFlood });
+  Object.assign(exports, { europeanAqiLabel, usAqiLabel, renderAirQuality, renderMarine });
 };
 __modules["js/services/space.js"] = function(exports, __require) {
 /**
@@ -2757,271 +2637,6 @@ async function fetchMarsWeather(apiKey = 'DEMO_KEY', { signal, fetchFn } = {}) {
 }
 
   Object.assign(exports, { parseMarsWeather, fetchMarsWeather });
-};
-__modules["js/services/river.js"] = function(exports, __require) {
-  const { distanceKm, pointToPolylineDistanceKm } = __require("js/core/geo.js");
-/**
- * River names — two real, keyless sources, tried in order:
- *
- * 1. ECCC MSC GeoMet hydrometric stations (Canada) — the nearest real gauging
- *    station to the flood grid cell. Station names identify the measured river
- *    (e.g. "SAINT-LAURENT (FLEUVE) A LA VILLE DE QUEBEC"). Verified live:
- *    keyless, CORS `*`, OGC API - Features GeoJSON.
- * 2. OpenStreetMap waterways via the Overpass API (global fallback) — the
- *    nearest named waterway by true point-to-polyline distance. Instances are
- *    tried in order; overpass.openstreetmap.fr is first because it was
- *    verified live (global coverage, CORS `*`, valid JSON) while several other
- *    public instances answer HTML error pages or are unreachable.
- *
- * Why this exists: the Open-Meteo Flood API returns modelled discharge for a
- * grid cell but no river name. This module finds the nearest named river to
- * that grid cell so the UI can say which river the data most likely refers to.
- *
- * Honest labeling: the name comes from the nearest station/waterway — the
- * modelled discharge refers to the grid cell's river, which may differ. The
- * UI states this caveat next to the name.
- *
- * Robustness:
- * - ECCC is tried first for every location; outside Canada it answers an empty
- *   FeatureCollection and the global Overpass fallback runs.
- * - Two Overpass radius tiers: 8 km first, then one wider 25 km pass only when
- *   the first comes up empty.
- * - Broken instances that answer 200 with an HTML error page are detected
- *   (JSON parse fails) and skipped.
- * - Results are cached in localStorage (30 days; 24 h for "no river nearby")
- *   because river names are stable. Pass `cache: false` to bypass (tests).
- */
-
-
-
-// --- Source 1: ECCC hydrometric stations (Canada) ---
-
-const ECCC_STATIONS_URL = 'https://api.weather.gc.ca/collections/hydrometric-stations/items';
-/** Half-size of the bbox around the point, in degrees (~33 km N-S). */
-const ECCC_BBOX_DEG = 0.3;
-const ECCC_LIMIT = 100;
-
-// --- Source 2: OSM waterways via Overpass (global fallback) ---
-
-const OVERPASS_INSTANCES = [
-  'https://overpass.openstreetmap.fr/api/interpreter', // verified live: global, CORS *, JSON
-  'https://overpass-api.de/api/interpreter',
-  'https://z.overpass-api.de/api/interpreter',
-  'https://lz4.overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-  'https://overpass.nchc.org.tw/api/interpreter',
-];
-
-/** Radius tiers in metres: narrow first, one wider pass only if empty. */
-const RADIUS_TIERS_M = [8000, 25000];
-
-const CACHE_PREFIX = 'fairweather.river.';
-const CACHE_TTL_MS = 30 * 86400000;      // named rivers are stable
-const CACHE_NULL_TTL_MS = 86400000;      // "no river nearby" re-checks daily
-
-// --- ECCC ---
-
-/** OGC API - Features bbox query (lon/lat, CRS84) around the point. */
-function buildEcccStationsUrl(lat, lon, halfBoxDeg = ECCC_BBOX_DEG) {
-  const url = new URL(ECCC_STATIONS_URL);
-  url.search = new URLSearchParams({
-    f: 'json',
-    limit: String(ECCC_LIMIT),
-    bbox: [lon - halfBoxDeg, lat - halfBoxDeg, lon + halfBoxDeg, lat + halfBoxDeg]
-      .map((n) => n.toFixed(4)).join(','),
-  });
-  return url;
-}
-
-/**
- * Pure parser — picks the nearest station from an ECCC GeoJSON
- * FeatureCollection. The nearest station wins regardless of status: we borrow
- * its name to identify the river, and a discontinued gauge still names the
- * river it used to measure. Returns
- * { name, distanceKm, stationNumber, active, source: 'eccc' } or null.
- */
-function parseEcccStations(data, lat, lon) {
-  let best = null;
-  for (const f of data?.features ?? []) {
-    const p = f?.properties ?? {};
-    const name = typeof p.STATION_NAME === 'string' ? p.STATION_NAME.trim() : '';
-    const coords = f?.geometry?.coordinates;
-    if (!name || !Array.isArray(coords) || coords.length < 2) continue;
-    const [slon, slat] = coords;
-    if (!Number.isFinite(slat) || !Number.isFinite(slon)) continue;
-    const d = distanceKm(lat, lon, slat, slon);
-    if (!Number.isFinite(d)) continue;
-    if (!best || d < best.distanceKm) {
-      best = {
-        name,
-        distanceKm: d,
-        stationNumber: typeof p.STATION_NUMBER === 'string' ? p.STATION_NUMBER : '',
-        active: p.STATUS_EN === 'Active',
-        source: 'eccc',
-      };
-    }
-  }
-  return best;
-}
-
-// --- Overpass ---
-
-/** Overpass QL: named waterways within `radiusM`, with full geometry. */
-function buildOverpassQuery(lat, lon, radiusM = 8000, limit = 25) {
-  return `[out:json][timeout:25];way(around:${radiusM},${lat},${lon})[waterway][name];out tags geom ${limit};`;
-}
-
-/**
- * Pure parser — picks the nearest named waterway from an Overpass response.
- * Prefers `name:en` over `name`; measures true point-to-polyline distance
- * from `geometry`, falling back to the way `center` when geometry is absent.
- * Returns { name, waterway, distanceKm, source: 'osm' } or null.
- */
-function parseOverpassRivers(data, lat, lon) {
-  let best = null;
-  for (const el of data?.elements ?? []) {
-    const name = el.tags?.['name:en'] ?? el.tags?.name;
-    if (!name) continue;
-    let d = null;
-    if (Array.isArray(el.geometry) && el.geometry.length >= 2) {
-      d = pointToPolylineDistanceKm(lat, lon, el.geometry);
-    } else if (el.center && Number.isFinite(el.center.lat) && Number.isFinite(el.center.lon)) {
-      d = distanceKm(lat, lon, el.center.lat, el.center.lon);
-    }
-    if (d === null || !Number.isFinite(d)) continue;
-    if (!best || d < best.distanceKm) {
-      best = { name, waterway: el.tags.waterway ?? '', distanceKm: d, source: 'osm' };
-    }
-  }
-  return best;
-}
-
-// --- localStorage cache (guarded: absent in Node and some privacy modes) ---
-
-function cacheKey(lat, lon) {
-  return `${CACHE_PREFIX}${lat.toFixed(3)},${lon.toFixed(3)}`;
-}
-
-/** Returns the cached value (may be null = "no river nearby"), or undefined on miss. */
-function cacheGet(key) {
-  try {
-    if (typeof localStorage === 'undefined') return undefined;
-    const raw = localStorage.getItem(key);
-    if (!raw) return undefined;
-    const entry = JSON.parse(raw);
-    if (typeof entry.ts !== 'number' || Date.now() - entry.ts > entry.ttl) return undefined;
-    return entry.value;
-  } catch {
-    return undefined;
-  }
-}
-
-function cacheSet(key, value) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    const ttl = value === null ? CACHE_NULL_TTL_MS : CACHE_TTL_MS;
-    localStorage.setItem(key, JSON.stringify({ ts: Date.now(), ttl, value }));
-  } catch {
-    // storage full / blocked — caching is best-effort only
-  }
-}
-
-// --- Combined lookup ---
-
-/**
- * Query one Overpass radius tier across all instances, in order.
- * Returns { status: 'found', best } | { status: 'empty' } | { status: 'failed', error }.
- * 'empty' means an instance authoritatively answered with no named waterway
- * within this radius; 'failed' means no instance produced a usable answer.
- */
-async function queryTier(doFetch, lat, lon, radiusM, signal) {
-  let lastError = null;
-  for (const instance of OVERPASS_INSTANCES) {
-    const url = new URL(instance);
-    url.search = new URLSearchParams({ data: buildOverpassQuery(lat, lon, radiusM) });
-    try {
-      const res = await doFetch(url, { signal });
-      if (!res.ok) { lastError = new Error(`HTTP ${res.status}`); continue; }
-      // Broken instances sometimes answer 200 with an HTML error page —
-      // res.json() throws there and we move to the next instance.
-      const best = parseOverpassRivers(await res.json(), lat, lon);
-      return best ? { status: 'found', best } : { status: 'empty' };
-    } catch (err) {
-      if (err.name === 'AbortError') throw err;
-      lastError = err;
-    }
-  }
-  return { status: 'failed', error: lastError };
-}
-
-/**
- * Nearest named river to a point. Tries ECCC hydrometric stations first
- * (real gauge names, Canada), then the global Overpass fallback (two radius
- * tiers). Returns { name, distanceKm, source, ... }, or null when every source
- * that answered found nothing nearby. Throws when no source produced a usable
- * answer — the caller degrades gracefully (discharge still renders).
- * Results are cached in localStorage unless `cache: false` is passed.
- */
-async function fetchNearestRiver(lat, lon, { signal, fetchFn, cache = true } = {}) {
-  const key = cacheKey(lat, lon);
-  if (cache) {
-    const cached = cacheGet(key);
-    if (cached !== undefined) return cached;
-  }
-  const doFetch = fetchFn ?? fetch;
-  let lastError = null;
-  let ecccFailed = false;
-
-  // 1) ECCC hydrometric stations — real gauge names (Canada). Outside Canada
-  //    this answers an empty FeatureCollection and we fall through.
-  try {
-    const res = await doFetch(buildEcccStationsUrl(lat, lon), { signal });
-    if (res.ok) {
-      const best = parseEcccStations(await res.json(), lat, lon);
-      if (best) {
-        if (cache) cacheSet(key, best);
-        return best;
-      }
-    } else {
-      ecccFailed = true;
-      lastError = new Error(`ECCC HTTP ${res.status}`);
-    }
-  } catch (err) {
-    if (err.name === 'AbortError') throw err;
-    ecccFailed = true;
-    lastError = err;
-  }
-
-  // 2) Global fallback: OSM waterways via Overpass, narrow tier then wide.
-  let anyEmpty = false;
-  for (const radiusM of RADIUS_TIERS_M) {
-    const result = await queryTier(doFetch, lat, lon, radiusM, signal);
-    if (result.status === 'found') {
-      if (cache) cacheSet(key, result.best);
-      return result.best;
-    }
-    if (result.status === 'empty') {
-      anyEmpty = true;
-      lastError = null;
-      continue; // authoritative "nothing within this radius" → try wider
-    }
-    lastError = result.error;
-    break; // no instance answered at this radius — a wider query won't help
-  }
-
-  if (anyEmpty && !lastError && !ecccFailed) {
-    // Every source that answered found nothing nearby.
-    if (cache) cacheSet(key, null);
-    return null;
-  }
-  if (typeof console !== 'undefined') {
-    console.warn('fetchNearestRiver: all river-name sources failed:', lastError);
-  }
-  throw new Error('river name lookup failed (hydrometric and map services unreachable)');
-}
-
-  Object.assign(exports, { buildEcccStationsUrl, parseEcccStations, buildOverpassQuery, parseOverpassRivers, fetchNearestRiver });
 };
 __modules["js/ui/space.js"] = function(exports, __require) {
   const { calculateMoonInfo, moonEmoji } = __require("js/core/moon.js");
@@ -3823,16 +3438,15 @@ function invalidateMapSize() {
 };
 __modules["js/main.js"] = function(exports, __require) {
   const { loadSettings, saveSettings, hasSavedSettings, MAX_FAVORITE_LOCATIONS, ThemeId } = __require("js/state.js");
-  const { searchLocations, fetchWeather, fetchAirQuality, fetchMarine, fetchFlood } = __require("js/services/openMeteo.js");
+  const { searchLocations, fetchWeather, fetchAirQuality, fetchMarine } = __require("js/services/openMeteo.js");
   const { detectCurrentLocation } = __require("js/services/geolocation.js");
   const { alertProviderFor } = __require("js/services/alerts/registry.js");
   const { radarProviderFor } = __require("js/services/radar/registry.js");
   const { UnitSystem, defaultUnitsForCountry } = __require("js/core/units.js");
   const { renderOverview } = __require("js/ui/overview.js");
   const { renderForecast } = __require("js/ui/forecast.js");
-  const { renderAirQuality, renderMarine, renderFlood } = __require("js/ui/extras.js");
+  const { renderAirQuality, renderMarine } = __require("js/ui/extras.js");
   const { fetchMarsWeather } = __require("js/services/space.js");
-  const { fetchNearestRiver } = __require("js/services/river.js");
   const { renderMars, renderMoon } = __require("js/ui/space.js");
   const { mutedNote } = __require("js/ui/dom.js");
   const { renderAlerts, notifyNewAlerts } = __require("js/ui/alerts.js");
@@ -3861,12 +3475,11 @@ __modules["js/main.js"] = function(exports, __require) {
 
 
 
-
 const $ = (id) => document.getElementById(id);
 
 let settings = loadSettings();
 let snapshot = null;
-let extras = { airQuality: null, marine: null, flood: null };
+let extras = { airQuality: null, marine: null };
 let mars = null;
 let alerts = [];
 const seenAlertIds = new Set();
@@ -3938,39 +3551,24 @@ async function refreshAll() {
 
 /** Extras tab data — each source fails independently (allSettled). */
 async function refreshExtras(loc, signal) {
-  const [aq, marine, flood] = await Promise.allSettled([
+  const [aq, marine] = await Promise.allSettled([
     fetchAirQuality(loc, signal),
     fetchMarine(loc, signal),
-    fetchFlood(loc, signal),
   ]);
   if (signal.aborted) return;
   extras = {
     airQuality: aq.status === 'fulfilled' ? aq.value : null,
     marine: marine.status === 'fulfilled' ? marine.value : null,
-    flood: flood.status === 'fulfilled' ? flood.value : null,
   };
-  // River name: nearest hydrometric station (ECCC, Canada) or named waterway
-  // (OSM/Overpass, global fallback) to the flood grid cell.
-  // Non-fatal — discharge still renders when the lookup fails.
-  if (extras.flood && Number.isFinite(extras.flood.latitude) && Number.isFinite(extras.flood.longitude)) {
-    try {
-      extras.flood.river = await fetchNearestRiver(extras.flood.latitude, extras.flood.longitude, { signal });
-    } catch (err) {
-      if (err.name === 'AbortError') throw err;
-      extras.flood.riverError = err.message;
-    }
-  }
   renderExtras(
     aq.status === 'rejected' ? aq.reason?.message ?? 'error' : '',
     marine.status === 'rejected' ? marine.reason?.message ?? 'error' : '',
-    flood.status === 'rejected' ? flood.reason?.message ?? 'error' : '',
   );
 }
 
-function renderExtras(aqError = '', marineError = '', floodError = '') {
+function renderExtras(aqError = '', marineError = '') {
   renderAirQuality(extras.airQuality, settings.units, aqError);
   renderMarine(extras.marine, settings.units, marineError);
-  renderFlood(extras.flood, settings.units, floodError);
 }
 
 /** Space tab — Mars (NASA InSight, fails independently) + Moon (local calc). */

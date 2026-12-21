@@ -60,19 +60,12 @@ const extrasFixtures = {
     readFileSync(new URL('./fixtures/openmeteo_airquality_berlin.json', import.meta.url), 'utf8')),
   'marine-api.open-meteo.com': JSON.parse(
     readFileSync(new URL('./fixtures/openmeteo_marine_baltic.json', import.meta.url), 'utf8')),
-  'flood-api.open-meteo.com': JSON.parse(
-    readFileSync(new URL('./fixtures/openmeteo_flood_berlin.json', import.meta.url), 'utf8')),
 };
 const insightFixture = JSON.parse(
   readFileSync(new URL('./fixtures/nasa_insight_mars.json', import.meta.url), 'utf8'));
-const overpassFixture = JSON.parse(
-  readFileSync(new URL('./fixtures/overpass_rivers_berlin.json', import.meta.url), 'utf8'));
 const fetchStub = async (url) => {
   const u = String(url);
   fetchCalls.push(u);
-  if (u.includes('overpass')) {
-    return { ok: true, status: 200, json: async () => overpassFixture };
-  }
   if (u.includes('gibs.earthdata.nasa.gov')) {
     return { ok: true }; // HEAD frame probes — clouds are enabled by default
   }
@@ -86,10 +79,6 @@ const fetchStub = async (url) => {
     return { ok: true, status: 200, json: async () => forecastFixture };
   }
   if (u.includes('api.weather.gov')) {
-    return { ok: true, status: 200, json: async () => ({ features: [] }) };
-  }
-  if (u.includes('hydrometric-stations')) {
-    // River-name lookup (ECCC) — empty outside Canada, Overpass fixture takes over.
     return { ok: true, status: 200, json: async () => ({ features: [] }) };
   }
   if (u.includes('rainviewer')) {
@@ -137,9 +126,8 @@ assert.ok(
   'boot should route Chicago (US) to the bundled NWS alert provider',
 );
 assert.ok(
-  !fetchCalls.some((u) => u.includes('api.weather.gc.ca') && !u.includes('hydrometric-stations')),
-  'US location must NOT hit the ECCC alert provider (registry routing); ' +
-    'the hydrometric station lookup is location-agnostic and answers empty outside Canada',
+  !fetchCalls.some((u) => u.includes('api.weather.gc.ca')),
+  'US location must NOT hit the ECCC provider (registry routing)',
 );
 
 console.log('fetch calls made by the bundle:');

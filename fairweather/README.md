@@ -121,8 +121,6 @@ No changes to `main.js` or any view are needed. The same steps apply for the UK 
 | IEM NEXRAD (US) | `mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/…` | `*` |
 | RainViewer (global) | `api.rainviewer.com/public/weather-maps.json` + tiles | `*` |
 | OpenStreetMap base | `tile.openstreetmap.org` | images via `<img>` |
-| River names (CA) | `api.weather.gc.ca/collections/hydrometric-stations/items` (OGC Features, GeoJSON, bbox ±0.3°, nearest station wins) | `*` verified live. Real gauging-station names, e.g. "SAINT-LAURENT (FLEUVE) A LA VILLE DE QUEBEC". Tried first for every location; empty outside Canada |
-| River names (global fallback) | Overpass API: `overpass.openstreetmap.fr` first (verified live: global coverage, valid JSON), then `overpass-api.de` (+ `z.`/`lz4.`), `overpass.kumi.systems`, `overpass.private.coffee`, `overpass.nchc.org.tw` | `*` verified on openstreetmap.fr and osm.ch; several public instances answer HTML error pages or are unreachable from some networks. Two radius tiers (8 km, then 25 km if empty). Results cached 30 days in localStorage |
 
 ## Security & privacy notes
 

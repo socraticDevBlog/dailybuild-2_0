@@ -54,9 +54,6 @@ async function runBoot(nasaResponder) {
     const u = String(url);
     fetchCalls.push(u);
     if (u.includes('api.nasa.gov')) return nasaResponder(u);
-    if (u.includes('overpass')) {
-      return { ok: true, status: 200, json: async () => fixture('overpass_rivers_berlin.json') };
-    }
     if (u.includes('gibs.earthdata.nasa.gov')) return { ok: true };
     if (u.includes('air-quality-api.open-meteo.com')) {
       return { ok: true, status: 200, json: async () => fixture('openmeteo_airquality_berlin.json') };
@@ -64,17 +61,10 @@ async function runBoot(nasaResponder) {
     if (u.includes('marine-api.open-meteo.com')) {
       return { ok: true, status: 200, json: async () => fixture('openmeteo_marine_baltic.json') };
     }
-    if (u.includes('flood-api.open-meteo.com')) {
-      return { ok: true, status: 200, json: async () => fixture('openmeteo_flood_berlin.json') };
-    }
     if (u.includes('api.open-meteo.com')) {
       return { ok: true, status: 200, json: async () => fixture('openmeteo_toronto.json') };
     }
     if (u.includes('api.weather.gov')) {
-      return { ok: true, status: 200, json: async () => ({ features: [] }) };
-    }
-    if (u.includes('hydrometric-stations')) {
-      // River-name lookup (ECCC) — empty outside Canada, Overpass fixture takes over.
       return { ok: true, status: 200, json: async () => ({ features: [] }) };
     }
     throw new Error(`unexpected fetch in space boot test: ${u}`);

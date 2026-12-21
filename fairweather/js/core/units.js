@@ -94,11 +94,3 @@ export function formatWaveHeight(m, units) {
     ? `${(m * 3.28084).toFixed(1)} ft`
     : `${m.toFixed(1)} m`;
 }
-
-/** River discharge — m³/s internally, ft³/s (cfs) for US units. */
-export function formatDischarge(m3s, units) {
-  if (m3s === null || m3s === undefined) return '--';
-  return units === UnitSystem.US
-    ? `${Math.round(m3s * 35.3147).toLocaleString()} cfs`
-    : `${m3s.toFixed(m3s < 10 ? 2 : 1)} m³/s`;
-}

@@ -18,7 +18,6 @@ const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
-const FLOOD_URL = 'https://flood-api.open-meteo.com/v1/flood';
 
 export function makeLocationId(name, lat, lon) {
   return `${name.toLowerCase().trim().replace(/\s+/g, '_')}_${lat.toFixed(3)}_${lon.toFixed(3)}`;
@@ -144,7 +143,7 @@ export function parseForecast(data, location) {
   return snapshot;
 }
 
-// ---------- Extras: air quality, marine, flood (same keyless+CORS pattern) ----------
+// ---------- Extras: air quality, marine (same keyless+CORS pattern) ----------
 
 /** Current air quality (CAMS). Returns { observedAt, pm25, pm10, europeanAqi, usAqi }. */
 export async function fetchAirQuality(location, signal) {
@@ -195,32 +194,4 @@ export function parseMarine(data) {
     wavePeriodS: cur.wave_period ?? null,
     swellHeightM: cur.swell_wave_height ?? null,
   };
-}
-
-/** 7-day river discharge (GloFAS). Returns { days: [{ date, discharge, mean }] }. */
-export async function fetchFlood(location, signal) {
-  const url = new URL(FLOOD_URL);
-  url.search = new URLSearchParams({
-    latitude: location.latitude.toFixed(5),
-    longitude: location.longitude.toFixed(5),
-    daily: 'river_discharge,river_discharge_mean',
-    forecast_days: '7',
-    timezone: 'auto',
-  });
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`Flood fetch failed: HTTP ${res.status}`);
-  return parseFlood(await res.json());
-}
-
-export function parseFlood(data) {
-  const d = data.daily;
-  if (!d || !Array.isArray(d.time)) throw new Error('Could not parse flood response.');
-  const days = d.time.map((date, i) => ({
-    date,
-    discharge: d.river_discharge?.[i] ?? null,
-    mean: d.river_discharge_mean?.[i] ?? null,
-  }));
-  // Grid-cell coordinates the discharge refers to (snapped by the API) —
-  // used to look up the nearest named river via OpenStreetMap.
-  return { days, latitude: data.latitude ?? null, longitude: data.longitude ?? null };
 }
