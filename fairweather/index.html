@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight_slate">
+<head>
+  <!--
+    Fairweather Web — a JavaScript web port of Fairweather.
+    Original project: https://github.com/lord3nd3r/fairweather
+    Original desktop app Copyright (c) 2026 Kristopher Craig — MIT License.
+    This file is a derivative work; the original copyright and permission
+    notice are retained in the LICENSE file as required by the MIT License.
+  -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fairweather Web</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">⛅ Fairweather</span>
+    <label for="location-select">Location:</label>
+    <select id="location-select"></select>
+    <button id="btn-add-location" title="Search and save a new location">+ Add</button>
+    <button id="btn-refresh" title="Refresh current location (F5)">Refresh</button>
+    <button id="btn-units" title="Toggle US/Metric units">Units: °F</button>
+    <button id="btn-settings" title="Preferences">⚙</button>
+  </header>
+
+  <button id="alert-banner" class="alert-banner" hidden></button>
+
+  <nav class="tabs">
+    <button data-tab="overview" class="active">Overview</button>
+    <button data-tab="forecast">Forecast</button>
+    <button data-tab="extras">Extras</button>
+    <button data-tab="map">Map</button>
+    <button data-tab="alerts">Alerts <span id="alerts-count" class="badge" hidden></span></button>
+    <button data-tab="space">Space</button>
+    <button data-tab="locations">Locations</button>
+  </nav>
+
+  <main>
+    <section id="tab-overview" class="tab-panel active">
+      <div class="hero card">
+        <div id="hero-icon" class="hero-icon">⛅</div>
+        <div>
+          <div id="hero-location" class="hero-location">Loading…</div>
+          <div id="hero-temp" class="hero-temp">--°</div>
+          <div id="hero-cond" class="hero-cond">Fetching current conditions…</div>
+          <div id="hero-sub" class="hero-sub"></div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="card" id="conditions-card">
+          <h3>Current Conditions</h3>
+          <div class="stats-grid" id="conditions-grid"></div>
+        </div>
+        <div class="card" id="astro-card">
+          <h3>Sun &amp; Moon</h3>
+          <div class="stats-grid" id="astro-grid"></div>
+          <div class="moon-row">
+            <span id="moon-icon" class="moon-icon">🌑</span>
+            <span id="moon-info"></span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Next 12 Hours</h3>
+        <div id="hourly-strip" class="hourly-strip"></div>
+      </div>
+      <div class="card">
+        <h3>Today's Outlook</h3>
+        <p id="today-outlook" class="plain-text">Waiting for forecast data…</p>
+      </div>
+    </section>
+
+    <section id="tab-forecast" class="tab-panel">
+      <div class="card">
+        <h3>7-Day Forecast</h3>
+        <table id="forecast-table">
+          <thead><tr><th>Day</th><th>Conditions</th><th>High</th><th>Low</th><th>Precip %</th><th>Precip</th><th>Max Wind</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Plain-Language Multi-Day Forecast</h3>
+        <p id="plain-forecast" class="plain-text"></p>
+      </div>
+    </section>
+
+    <section id="tab-extras" class="tab-panel">
+      <div class="row">
+        <div class="card">
+          <h3>Air Quality</h3>
+          <div class="stats-grid" id="aq-grid"></div>
+          <p id="aq-note" class="muted"></p>
+        </div>
+        <div class="card">
+          <h3>Marine</h3>
+          <div class="stats-grid" id="marine-grid"></div>
+          <p id="marine-note" class="muted"></p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>River Discharge</h3>
+        <div id="flood-content"><p class="muted">Waiting for data…</p></div>
+      </div>
+    </section>
+
+    <section id="tab-map" class="tab-panel">
+      <div class="map-toolbar card">
+        <label>Radar:
+          <select id="radar-source">
+            <option value="auto">Auto (by region)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="chk-alerts-layer" checked> Alert areas</label>
+        <label><input type="checkbox" id="chk-clouds-layer" checked> Clouds (infrared)</label>
+        <label>Overlay:
+          <select id="overlay-source">
+            <option value="off">Off</option>
+            <option value="precip">Precipitation (GIBS)</option>
+            <option value="snow">Snow cover (GIBS)</option>
+            <option value="aurora">Aurora oval (SWPC)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="chk-hazards-layer"> Hazards</label>
+        <span id="radar-attribution" class="attribution"></span>
+        <span id="clouds-attribution" class="attribution"></span>
+        <span id="overlay-attribution" class="attribution"></span>
+        <span id="hazards-attribution" class="attribution"></span>
+      </div>
+      <div id="map"></div>
+      <p class="map-caption">Cloud imagery lags 20–30 min; radar is near-real-time; GIBS precipitation lags several hours; snow cover is a daily product.</p>
+    </section>
+
+    <section id="tab-alerts" class="tab-panel">
+      <div class="card">
+        <h3>Active Alerts <span id="alerts-provider-label" class="provider-label"></span></h3>
+        <div id="alerts-list"><p class="muted">No alert data loaded yet.</p></div>
+      </div>
+    </section>
+
+    <section id="tab-space" class="tab-panel">
+      <div class="row">
+        <div class="card">
+          <h3>Mars Weather</h3>
+          <div id="mars-content"><p class="muted">Waiting for data…</p></div>
+        </div>
+        <div class="card">
+          <h3>The Moon</h3>
+          <div id="moon-space-content"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-locations" class="tab-panel">
+      <div class="card">
+        <h3>Saved Locations <span id="locations-count" class="muted"></span></h3>
+        <table id="locations-table">
+          <thead><tr><th>Location</th><th>Region</th><th>Alert service</th><th>Radar</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="muted">Click a row to make it the active location. Max 20 favorites.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status-updated">Ready</span>
+    <span class="attribution">Data: Open-Meteo • NOAA/NWS • ECCC • DWD • IEM • RainViewer • NASA GIBS/EONET/InSight • NOAA SWPC • USGS • © OpenStreetMap contributors • Ported from <a href="https://github.com/lord3nd3r/fairweather" target="_blank" rel="noopener">lord3nd3r/fairweather</a></span>
+  </footer>
+
+  <!-- Add-location dialog -->
+  <dialog id="add-location-dialog">
+    <h3>Add Location</h3>
+    <input type="text" id="location-search-input" placeholder="City name, worldwide…">
+    <div id="location-search-results"></div>
+    <div class="dialog-actions">
+      <button id="btn-close-dialog">Cancel</button>
+    </div>
+  </dialog>
+
+  <!-- Settings dialog -->
+  <dialog id="settings-dialog">
+    <h3>Preferences</h3>
+    <label>Theme:
+      <select id="settings-theme">
+        <option value="clear_sky_light">Clear Sky Light</option>
+        <option value="midnight_slate">Midnight Slate</option>
+        <option value="classic_desktop">Classic Desktop</option>
+      </select>
+    </label>
+    <label>Refresh interval (minutes):
+      <input type="number" id="settings-refresh" min="1" max="240">
+    </label>
+    <label><input type="checkbox" id="settings-notifications"> Desktop notifications for new alerts</label>
+    <label>NASA API key (for Mars weather; free at api.nasa.gov — leave blank for DEMO_KEY):
+      <input type="text" id="settings-nasa-key" placeholder="DEMO_KEY" autocomplete="off">
+    </label>
+    <div class="dialog-actions">
+      <button id="btn-save-settings">Save</button>
+      <button id="btn-close-settings">Cancel</button>
+    </div>
+  </dialog>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

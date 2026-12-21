@@ -1,0 +1,1401 @@
+{
+ "sol_keys": [
+  "675",
+  "676",
+  "677",
+  "678",
+  "679",
+  "680",
+  "681"
+ ],
+ "validity_checks": {
+  "674": {
+   "AT": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   }
+  },
+  "675": {
+   "AT": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   }
+  },
+  "676": {
+   "AT": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   }
+  },
+  "677": {
+   "AT": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   }
+  },
+  "678": {
+   "AT": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   }
+  },
+  "679": {
+   "AT": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   }
+  },
+  "680": {
+   "AT": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   }
+  },
+  "681": {
+   "AT": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "valid": true
+   }
+  },
+  "682": {
+   "AT": {
+    "sol_hours_with_data": [
+     0
+    ],
+    "valid": false
+   },
+   "HWS": {
+    "sol_hours_with_data": [
+     0
+    ],
+    "valid": false
+   },
+   "PRE": {
+    "sol_hours_with_data": [
+     0
+    ],
+    "valid": false
+   },
+   "WD": {
+    "sol_hours_with_data": [
+     0
+    ],
+    "valid": false
+   }
+  },
+  "sol_hours_required": 18,
+  "sols_checked": [
+   "674",
+   "675",
+   "676",
+   "677",
+   "678",
+   "679",
+   "680",
+   "681",
+   "682"
+  ]
+ },
+ "679": {
+  "AT": {
+   "av": -62.551,
+   "ct": 177554,
+   "mn": -96.644,
+   "mx": -11.561
+  },
+  "First_UTC": "2020-10-23T21:10:41Z",
+  "HWS": {
+   "av": 5.565,
+   "ct": 87171,
+   "mn": 0.231,
+   "mx": 19.409000000000002
+  },
+  "Last_UTC": "2020-10-24T21:50:16Z",
+  "Month_ordinal": 11,
+  "Northern_season": "mid winter",
+  "PRE": {
+   "av": 744.529,
+   "ct": 887776,
+   "mn": 719.4178,
+   "mx": 763.2724
+  },
+  "Season": "fall",
+  "Southern_season": "mid summer",
+  "WD": {
+   "0": {
+    "compass_degrees": 0.0,
+    "compass_point": "N",
+    "compass_right": 0.0,
+    "compass_up": 1.0,
+    "ct": 2049
+   },
+   "1": {
+    "compass_degrees": 22.5,
+    "compass_point": "NNE",
+    "compass_right": 0.382683432365,
+    "compass_up": 0.923879532511,
+    "ct": 657
+   },
+   "10": {
+    "compass_degrees": 225.0,
+    "compass_point": "SW",
+    "compass_right": -0.707106781187,
+    "compass_up": -0.707106781187,
+    "ct": 11924
+   },
+   "11": {
+    "compass_degrees": 247.5,
+    "compass_point": "WSW",
+    "compass_right": -0.923879532511,
+    "compass_up": -0.382683432365,
+    "ct": 1379
+   },
+   "12": {
+    "compass_degrees": 270.0,
+    "compass_point": "W",
+    "compass_right": -1.0,
+    "compass_up": -0.0,
+    "ct": 21329
+   },
+   "13": {
+    "compass_degrees": 292.5,
+    "compass_point": "WNW",
+    "compass_right": -0.923879532511,
+    "compass_up": 0.382683432365,
+    "ct": 28774
+   },
+   "14": {
+    "compass_degrees": 315.0,
+    "compass_point": "NW",
+    "compass_right": -0.707106781187,
+    "compass_up": 0.707106781187,
+    "ct": 15570
+   },
+   "15": {
+    "compass_degrees": 337.5,
+    "compass_point": "NNW",
+    "compass_right": -0.382683432365,
+    "compass_up": 0.923879532511,
+    "ct": 3784
+   },
+   "2": {
+    "compass_degrees": 45.0,
+    "compass_point": "NE",
+    "compass_right": 0.707106781187,
+    "compass_up": 0.707106781187,
+    "ct": 83
+   },
+   "3": {
+    "compass_degrees": 67.5,
+    "compass_point": "ENE",
+    "compass_right": 0.923879532511,
+    "compass_up": 0.382683432365,
+    "ct": 17
+   },
+   "5": {
+    "compass_degrees": 112.5,
+    "compass_point": "ESE",
+    "compass_right": 0.923879532511,
+    "compass_up": -0.382683432365,
+    "ct": 138
+   },
+   "6": {
+    "compass_degrees": 135.0,
+    "compass_point": "SE",
+    "compass_right": 0.707106781187,
+    "compass_up": -0.707106781187,
+    "ct": 11
+   },
+   "7": {
+    "compass_degrees": 157.5,
+    "compass_point": "SSE",
+    "compass_right": 0.382683432365,
+    "compass_up": -0.923879532511,
+    "ct": 137
+   },
+   "8": {
+    "compass_degrees": 180.0,
+    "compass_point": "S",
+    "compass_right": 0.0,
+    "compass_up": -1.0,
+    "ct": 410
+   },
+   "9": {
+    "compass_degrees": 202.5,
+    "compass_point": "SSW",
+    "compass_right": -0.382683432365,
+    "compass_up": -0.923879532511,
+    "ct": 909
+   },
+   "most_common": {
+    "compass_degrees": 292.5,
+    "compass_point": "WNW",
+    "compass_right": -0.923879532511,
+    "compass_up": 0.382683432365,
+    "ct": 28774
+   }
+  }
+ },
+ "680": {
+  "AT": {
+   "av": -61.789,
+   "ct": 168902,
+   "mn": -96.811,
+   "mx": -15.298
+  },
+  "First_UTC": "2020-10-24T21:50:16Z",
+  "HWS": {
+   "av": 6.517,
+   "ct": 88478,
+   "mn": 0.275,
+   "mx": 24.235
+  },
+  "Last_UTC": "2020-10-25T22:29:51Z",
+  "Month_ordinal": 11,
+  "Northern_season": "mid winter",
+  "PRE": {
+   "av": 743.99,
+   "ct": 887767,
+   "mn": 717.1398,
+   "mx": 764.0093
+  },
+  "Season": "fall",
+  "Southern_season": "mid summer",
+  "WD": {
+   "0": {
+    "compass_degrees": 0.0,
+    "compass_point": "N",
+    "compass_right": 0.0,
+    "compass_up": 1.0,
+    "ct": 1033
+   },
+   "1": {
+    "compass_degrees": 22.5,
+    "compass_point": "NNE",
+    "compass_right": 0.382683432365,
+    "compass_up": 0.923879532511,
+    "ct": 133
+   },
+   "10": {
+    "compass_degrees": 225.0,
+    "compass_point": "SW",
+    "compass_right": -0.707106781187,
+    "compass_up": -0.707106781187,
+    "ct": 6463
+   },
+   "11": {
+    "compass_degrees": 247.5,
+    "compass_point": "WSW",
+    "compass_right": -0.923879532511,
+    "compass_up": -0.382683432365,
+    "ct": 2556
+   },
+   "12": {
+    "compass_degrees": 270.0,
+    "compass_point": "W",
+    "compass_right": -1.0,
+    "compass_up": -0.0,
+    "ct": 21280
+   },
+   "13": {
+    "compass_degrees": 292.5,
+    "compass_point": "WNW",
+    "compass_right": -0.923879532511,
+    "compass_up": 0.382683432365,
+    "ct": 34787
+   },
+   "14": {
+    "compass_degrees": 315.0,
+    "compass_point": "NW",
+    "compass_right": -0.707106781187,
+    "compass_up": 0.707106781187,
+    "ct": 18673
+   },
+   "15": {
+    "compass_degrees": 337.5,
+    "compass_point": "NNW",
+    "compass_right": -0.382683432365,
+    "compass_up": 0.923879532511,
+    "ct": 3262
+   },
+   "5": {
+    "compass_degrees": 112.5,
+    "compass_point": "ESE",
+    "compass_right": 0.923879532511,
+    "compass_up": -0.382683432365,
+    "ct": 10
+   },
+   "6": {
+    "compass_degrees": 135.0,
+    "compass_point": "SE",
+    "compass_right": 0.707106781187,
+    "compass_up": -0.707106781187,
+    "ct": 6
+   },
+   "7": {
+    "compass_degrees": 157.5,
+    "compass_point": "SSE",
+    "compass_right": 0.382683432365,
+    "compass_up": -0.923879532511,
+    "ct": 23
+   },
+   "8": {
+    "compass_degrees": 180.0,
+    "compass_point": "S",
+    "compass_right": 0.0,
+    "compass_up": -1.0,
+    "ct": 76
+   },
+   "9": {
+    "compass_degrees": 202.5,
+    "compass_point": "SSW",
+    "compass_right": -0.382683432365,
+    "compass_up": -0.923879532511,
+    "ct": 176
+   },
+   "most_common": {
+    "compass_degrees": 292.5,
+    "compass_point": "WNW",
+    "compass_right": -0.923879532511,
+    "compass_up": 0.382683432365,
+    "ct": 34787
+   }
+  }
+ },
+ "681": {
+  "AT": {
+   "av": -62.434,
+   "ct": 88778,
+   "mn": -95.447,
+   "mx": -4.444
+  },
+  "First_UTC": "2020-10-25T22:29:51Z",
+  "HWS": {
+   "av": 5.632,
+   "ct": 87184,
+   "mn": 0.228,
+   "mx": 18.577
+  },
+  "Last_UTC": "2020-10-26T23:09:26Z",
+  "Month_ordinal": 11,
+  "Northern_season": "mid winter",
+  "PRE": {
+   "av": 743.55,
+   "ct": 887777,
+   "mn": 718.463,
+   "mx": 760.2244
+  },
+  "Season": "fall",
+  "Southern_season": "mid summer",
+  "WD": {
+   "0": {
+    "compass_degrees": 0.0,
+    "compass_point": "N",
+    "compass_right": 0.0,
+    "compass_up": 1.0,
+    "ct": 1872
+   },
+   "1": {
+    "compass_degrees": 22.5,
+    "compass_point": "NNE",
+    "compass_right": 0.382683432365,
+    "compass_up": 0.923879532511,
+    "ct": 881
+   },
+   "10": {
+    "compass_degrees": 225.0,
+    "compass_point": "SW",
+    "compass_right": -0.707106781187,
+    "compass_up": -0.707106781187,
+    "ct": 12182
+   },
+   "11": {
+    "compass_degrees": 247.5,
+    "compass_point": "WSW",
+    "compass_right": -0.923879532511,
+    "compass_up": -0.382683432365,
+    "ct": 1249
+   },
+   "12": {
+    "compass_degrees": 270.0,
+    "compass_point": "W",
+    "compass_right": -1.0,
+    "compass_up": -0.0,
+    "ct": 22409
+   },
+   "13": {
+    "compass_degrees": 292.5,
+    "compass_point": "WNW",
+    "compass_right": -0.923879532511,
+    "compass_up": 0.382683432365,
+    "ct": 27816
+   },
+   "14": {
+    "compass_degrees": 315.0,
+    "compass_point": "NW",
+    "compass_right": -0.707106781187,
+    "compass_up": 0.707106781187,
+    "ct": 15971
+   },
+   "15": {
+    "compass_degrees": 337.5,
+    "compass_point": "NNW",
+    "compass_right": -0.382683432365,
+    "compass_up": 0.923879532511,
+    "ct": 3412
+   },
+   "2": {
+    "compass_degrees": 45.0,
+    "compass_point": "NE",
+    "compass_right": 0.707106781187,
+    "compass_up": 0.707106781187,
+    "ct": 201
+   },
+   "3": {
+    "compass_degrees": 67.5,
+    "compass_point": "ENE",
+    "compass_right": 0.923879532511,
+    "compass_up": 0.382683432365,
+    "ct": 57
+   },
+   "5": {
+    "compass_degrees": 112.5,
+    "compass_point": "ESE",
+    "compass_right": 0.923879532511,
+    "compass_up": -0.382683432365,
+    "ct": 129
+   },
+   "6": {
+    "compass_degrees": 135.0,
+    "compass_point": "SE",
+    "compass_right": 0.707106781187,
+    "compass_up": -0.707106781187,
+    "ct": 17
+   },
+   "7": {
+    "compass_degrees": 157.5,
+    "compass_point": "SSE",
+    "compass_right": 0.382683432365,
+    "compass_up": -0.923879532511,
+    "ct": 112
+   },
+   "8": {
+    "compass_degrees": 180.0,
+    "compass_point": "S",
+    "compass_right": 0.0,
+    "compass_up": -1.0,
+    "ct": 387
+   },
+   "9": {
+    "compass_degrees": 202.5,
+    "compass_point": "SSW",
+    "compass_right": -0.382683432365,
+    "compass_up": -0.923879532511,
+    "ct": 489
+   },
+   "most_common": {
+    "compass_degrees": 292.5,
+    "compass_point": "WNW",
+    "compass_right": -0.923879532511,
+    "compass_up": 0.382683432365,
+    "ct": 27816
+   }
+  }
+ }
+}
