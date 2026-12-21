@@ -37,7 +37,7 @@ import { parseEonet, parseUsgs, distanceKm, fetchHazards } from '../js/services/
 import { europeanAqiLabel, usAqiLabel } from '../js/ui/extras.js';
 import { parseMarsWeather, fetchMarsWeather } from '../js/services/space.js';
 import { safeExternalUrl } from '../js/ui/map.js';
-import { buildOverpassQuery, parseOverpassRivers, fetchNearestRiver } from '../js/services/river.js';
+import { buildEcccStationsUrl, parseEcccStations, buildOverpassQuery, parseOverpassRivers, fetchNearestRiver } from '../js/services/river.js';
 import { pointToPolylineDistanceKm } from '../js/core/geo.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -444,10 +444,13 @@ test('flood parser maps 7 days of river discharge', () => {
   assert.throws(() => parseFlood({}), /Could not parse/);
 });
 
-// ---------- River names (OpenStreetMap / Overpass) ----------
-// Fixture is synthesized in Overpass's documented response format — the dev
-// sandbox could not reach a global Overpass instance (main instance blocked,
-// mirrors down); the envelope shape was captured live from overpass.osm.ch.
+// ---------- River names (ECCC hydrometric stations + OSM/Overpass) ----------
+// eccc_hydrometric_stations_quebec.json is a REAL response captured live from
+// api.weather.gc.ca (hydrometric-stations around Quebec City).
+// overpass_rivers_berlin_real.json is a REAL response captured live from
+// overpass.openstreetmap.fr (Berlin). overpass_rivers_berlin.json remains
+// synthesized for parser edge cases (name:en preference, center fallback,
+// unnamed-nearer-stream skip) that the real response does not exercise.
 
 test('Overpass query targets named waterways around the point', () => {
   const q = buildOverpassQuery(52.525, 13.425);
@@ -515,28 +518,89 @@ test('Overpass parser trusts geometry over a misleading way center', () => {
   assert.ok(best.distanceKm < 0.01);
 });
 
+test('ECCC stations URL is a bounded bbox query around the point', () => {
+  const u = buildEcccStationsUrl(46.8, -71.2);
+  assert.equal(u.hostname, 'api.weather.gc.ca');
+  assert.ok(u.pathname.includes('hydrometric-stations'));
+  assert.equal(u.searchParams.get('f'), 'json');
+  const bbox = u.searchParams.get('bbox').split(',').map(Number);
+  assert.deepEqual(bbox, [-71.5, 46.5, -70.9, 47.1], 'lon/lat order, ±0.3° box');
+});
+
+test('ECCC parser picks the nearest station from a real response', () => {
+  const best = parseEcccStations(fixture('eccc_hydrometric_stations_quebec.json'), 46.8, -71.2);
+  assert.equal(best.name, 'SAINT-LAURENT (FLEUVE) A LA VILLE DE QUEBEC');
+  assert.equal(best.stationNumber, '02PD003');
+  assert.equal(best.source, 'eccc');
+  assert.ok(best.distanceKm < 1.5, `St. Lawrence gauge is ~0.8 km away (got ${best.distanceKm})`);
+  assert.equal(best.active, false, 'nearest gauge is discontinued — its name still identifies the river');
+  assert.equal(parseEcccStations({ features: [] }, 46.8, -71.2), null);
+  assert.equal(parseEcccStations({}, 46.8, -71.2), null);
+  // Features without a usable name or point geometry are skipped.
+  const broken = { features: [
+    { properties: { STATION_NAME: '' }, geometry: { coordinates: [-71.2, 46.8] } },
+    { properties: { STATION_NAME: 'X' }, geometry: { coordinates: null } },
+    { properties: { STATION_NAME: 'Y' }, geometry: { type: 'LineString', coordinates: [[-71.2, 46.8], [-71.1, 46.9]] } },
+  ] };
+  assert.equal(parseEcccStations(broken, 46.8, -71.2), null);
+});
+
+test('Overpass parser works on a real openstreetmap.fr response', () => {
+  const best = parseOverpassRivers(fixture('overpass_rivers_berlin_real.json'), 52.525, 13.425);
+  assert.ok(best, 'a named waterway is found near the Berlin grid cell');
+  assert.equal(best.source, 'osm');
+  assert.ok(best.name.length > 0);
+  assert.ok(best.distanceKm < 8, `within the 8 km tier (got ${best.distanceKm} km)`);
+});
+
+test('fetchNearestRiver prefers ECCC hydrometric stations when available', async () => {
+  const calls = [];
+  const fetchFn = async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.includes('hydrometric-stations')) {
+      return { ok: true, status: 200, json: async () => fixture('eccc_hydrometric_stations_quebec.json') };
+    }
+    throw new Error(`Overpass must not be called when ECCC answers: ${u}`);
+  };
+  const best = await fetchNearestRiver(46.8, -71.2, { fetchFn, cache: false });
+  assert.equal(best.source, 'eccc');
+  assert.equal(best.name, 'SAINT-LAURENT (FLEUVE) A LA VILLE DE QUEBEC');
+  assert.equal(calls.length, 1, 'single ECCC request, no Overpass fallback');
+});
+
 test('fetchNearestRiver falls back across instances and degrades honestly', async () => {
   const fixtureData = fixture('overpass_rivers_berlin.json');
   const calls = [];
-  const deadHosts = new Set(['overpass-api.de', 'z.overpass-api.de', 'lz4.overpass-api.de']);
-  // First three instances fail, fourth (kumi mirror) answers → fallback works.
+  const deadHosts = new Set(['overpass.openstreetmap.fr', 'overpass-api.de', 'z.overpass-api.de']);
+  // ECCC answers empty (Berlin is not in Canada); the first three Overpass
+  // instances fail, the fourth (lz4) answers → fallback works.
   const flaky = async (url) => {
     const u = String(url);
-    calls.push(new URL(u).hostname);
-    if (deadHosts.has(new URL(u).hostname)) return { ok: false, status: 500 };
+    const host = new URL(u).hostname;
+    calls.push(host);
+    if (host === 'api.weather.gc.ca') {
+      return { ok: true, status: 200, json: async () => ({ features: [] }) };
+    }
+    if (deadHosts.has(host)) return { ok: false, status: 500 };
     return { ok: true, status: 200, json: async () => fixtureData };
   };
   const best = await fetchNearestRiver(52.525, 13.425, { fetchFn: flaky, cache: false });
   assert.equal(best.name, 'Spree');
-  assert.equal(calls.length, 4, 'tried main + 2 secondaries, then mirror');
+  assert.equal(best.source, 'osm');
+  assert.equal(calls.length, 5, 'ECCC + 3 dead instances + 1 mirror');
 
   // Instance answers with no waterways nearby at 8 km → one wider 25 km pass,
   // then null when that is empty too (one call per tier, first instance each).
   const radii = [];
   let emptyCalls = 0;
   const empty = async (url) => {
+    const u = String(url);
+    if (u.includes('hydrometric-stations')) {
+      return { ok: true, status: 200, json: async () => ({ features: [] }) };
+    }
     emptyCalls++;
-    radii.push(new URL(String(url)).searchParams.get('data'));
+    radii.push(new URL(u).searchParams.get('data'));
     return { ok: true, status: 200, json: async () => ({ elements: [] }) };
   };
   assert.equal(await fetchNearestRiver(52.525, 13.425, { fetchFn: empty, cache: false }), null);
@@ -547,8 +611,12 @@ test('fetchNearestRiver falls back across instances and degrades honestly', asyn
   // Empty at 8 km but a river found at 25 km → the wider pass wins.
   let widenCalls = 0;
   const widening = async (url) => {
+    const u = String(url);
+    if (u.includes('hydrometric-stations')) {
+      return { ok: true, status: 200, json: async () => ({ features: [] }) };
+    }
     widenCalls++;
-    const data = new URL(String(url)).searchParams.get('data');
+    const data = new URL(u).searchParams.get('data');
     if (data.includes('around:8000')) return { ok: true, status: 200, json: async () => ({ elements: [] }) };
     return { ok: true, status: 200, json: async () => fixtureData };
   };
@@ -556,20 +624,32 @@ test('fetchNearestRiver falls back across instances and degrades honestly', asyn
   assert.equal(wide.name, 'Spree', 'river found by the wider 25 km pass');
   assert.equal(widenCalls, 2, 'narrow pass empty, wide pass found it');
 
-  // Every instance fails → throws a friendly error after trying all six.
+  // Every source fails → throws a friendly error after trying ECCC + all seven.
   let downCalls = 0;
   const down = async () => { downCalls++; return { ok: false, status: 503 }; };
   await assert.rejects(
     () => fetchNearestRiver(52.525, 13.425, { fetchFn: down, cache: false }),
-    /Overpass unreachable or rate-limited/,
+    /hydrometric and map services unreachable/,
   );
-  assert.equal(downCalls, 6, 'all six instances tried');
+  assert.equal(downCalls, 8, 'ECCC + all seven Overpass instances tried');
 
   // 200 with a non-JSON body (broken-DB HTML error page) → moves on, then fails.
   const xhtml = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } });
   await assert.rejects(
     () => fetchNearestRiver(52.525, 13.425, { fetchFn: xhtml, cache: false }),
-    /Overpass unreachable or rate-limited/,
+    /hydrometric and map services unreachable/,
+  );
+
+  // ECCC unreachable + Overpass authoritatively empty → still an error: we
+  // cannot know whether a Canadian hydrometric station exists nearby.
+  const ecccDownOverpassEmpty = async (url) => {
+    const u = String(url);
+    if (u.includes('hydrometric-stations')) return { ok: false, status: 503 };
+    return { ok: true, status: 200, json: async () => ({ elements: [] }) };
+  };
+  await assert.rejects(
+    () => fetchNearestRiver(46.8, -71.2, { fetchFn: ecccDownOverpassEmpty, cache: false }),
+    /hydrometric and map services unreachable/,
   );
 });
 
@@ -586,20 +666,24 @@ test('fetchNearestRiver caches results in localStorage', async () => {
   });
   try {
     let calls = 0;
-    const fetchFn = async () => {
+    const fetchFn = async (url) => {
       calls++;
+      const u = String(url);
+      if (u.includes('hydrometric-stations')) {
+        return { ok: true, status: 200, json: async () => ({ features: [] }) };
+      }
       return { ok: true, status: 200, json: async () => fixture('overpass_rivers_berlin.json') };
     };
     const first = await fetchNearestRiver(52.525, 13.425, { fetchFn });
     const second = await fetchNearestRiver(52.525, 13.425, { fetchFn });
     assert.equal(first.name, 'Spree');
     assert.equal(second.name, 'Spree');
-    assert.equal(calls, 1, 'second lookup served from cache, no network');
+    assert.equal(calls, 2, 'second lookup served from cache, no network (ECCC + 1 Overpass call)');
     await fetchNearestRiver(48.575, 13.425, { fetchFn });
-    assert.equal(calls, 2, 'different coordinates are a cache miss');
+    assert.equal(calls, 4, 'different coordinates are a cache miss');
     // cache: false bypasses the cache entirely
     await fetchNearestRiver(52.525, 13.425, { fetchFn, cache: false });
-    assert.equal(calls, 3, 'cache: false always queries');
+    assert.equal(calls, 6, 'cache: false always queries');
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original);
     else delete globalThis.localStorage;

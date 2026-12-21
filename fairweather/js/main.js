@@ -110,7 +110,8 @@ async function refreshExtras(loc, signal) {
     marine: marine.status === 'fulfilled' ? marine.value : null,
     flood: flood.status === 'fulfilled' ? flood.value : null,
   };
-  // River name: nearest named waterway to the flood grid cell (OSM/Overpass).
+  // River name: nearest hydrometric station (ECCC, Canada) or named waterway
+  // (OSM/Overpass, global fallback) to the flood grid cell.
   // Non-fatal — discharge still renders when the lookup fails.
   if (extras.flood && Number.isFinite(extras.flood.latitude) && Number.isFinite(extras.flood.longitude)) {
     try {

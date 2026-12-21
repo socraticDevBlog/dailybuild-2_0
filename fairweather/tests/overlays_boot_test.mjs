@@ -162,6 +162,10 @@ const fetchStub = async (url, opts) => {
   if (u.includes('api.weather.gov')) {
     return { ok: true, status: 200, json: async () => ({ features: [] }) };
   }
+  if (u.includes('hydrometric-stations')) {
+    // River-name lookup (ECCC) — empty outside Canada, Overpass fixture takes over.
+    return { ok: true, status: 200, json: async () => ({ features: [] }) };
+  }
   throw new Error(`unexpected fetch in overlays boot test: ${u}`);
 };
 

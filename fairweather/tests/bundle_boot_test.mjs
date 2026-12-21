@@ -88,6 +88,10 @@ const fetchStub = async (url) => {
   if (u.includes('api.weather.gov')) {
     return { ok: true, status: 200, json: async () => ({ features: [] }) };
   }
+  if (u.includes('hydrometric-stations')) {
+    // River-name lookup (ECCC) — empty outside Canada, Overpass fixture takes over.
+    return { ok: true, status: 200, json: async () => ({ features: [] }) };
+  }
   if (u.includes('rainviewer')) {
     return { ok: true, status: 200, json: async () => ({
       host: 'https://tilecache.rainviewer.com',
@@ -133,8 +137,9 @@ assert.ok(
   'boot should route Chicago (US) to the bundled NWS alert provider',
 );
 assert.ok(
-  !fetchCalls.some((u) => u.includes('api.weather.gc.ca')),
-  'US location must NOT hit the ECCC provider (registry routing)',
+  !fetchCalls.some((u) => u.includes('api.weather.gc.ca') && !u.includes('hydrometric-stations')),
+  'US location must NOT hit the ECCC alert provider (registry routing); ' +
+    'the hydrometric station lookup is location-agnostic and answers empty outside Canada',
 );
 
 console.log('fetch calls made by the bundle:');

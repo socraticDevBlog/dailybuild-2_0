@@ -74,21 +74,28 @@ export function renderFlood(flood, units, error = '') {
     content.appendChild(mutedNote('No river discharge data for this location.'));
     return;
   }
-  // River identification — nearest named waterway to the modelled grid cell.
-  // All external text goes through textContent (mutedNote / direct assignment).
+  // River identification — nearest hydrometric station (ECCC, Canada) or
+  // named waterway (OSM) to the modelled grid cell. All external text goes
+  // through textContent (mutedNote / direct assignment).
   if (flood.river) {
+    const r = flood.river;
     const p = document.createElement('p');
-    p.textContent = `River: ${flood.river.name}` +
-      (flood.river.waterway ? ` (${flood.river.waterway})` : '') +
-      ` — ~${Math.round(flood.river.distanceKm)} km away`;
+    p.textContent = `River: ${r.name}` +
+      (r.waterway ? ` (${r.waterway})` : '') +
+      ` — ~${Math.round(r.distanceKm)} km away`;
     content.appendChild(p);
+    const origin = r.source === 'eccc'
+      ? `Nearest hydrometric station${r.stationNumber ? ` ${r.stationNumber}` : ''} ` +
+        `(Environment and Climate Change Canada)` +
+        (r.active === false ? ' — station discontinued, but its name still identifies the river' : '')
+      : 'Nearest named waterway (OpenStreetMap)';
     content.appendChild(mutedNote(
-      'Nearest named waterway (OpenStreetMap). Discharge is modelled for the ' +
-      'surrounding grid cell, which may be a different river.'));
+      `${origin}. Discharge is modelled for the surrounding grid cell, ` +
+      'which may be a different river.'));
   } else if (flood.riverError) {
     content.appendChild(mutedNote(`River name unavailable: ${flood.riverError}`));
   } else {
-    content.appendChild(mutedNote('No named waterway found within 25 km (OpenStreetMap).'));
+    content.appendChild(mutedNote('No named river or hydrometric station found nearby.'));
   }
   const table = document.createElement('table');
   table.innerHTML =
