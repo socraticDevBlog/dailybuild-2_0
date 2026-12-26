@@ -29,7 +29,8 @@ import { radarProviderFor } from '../js/services/radar/registry.js';
 import { defaultSettings, MAX_FAVORITE_LOCATIONS } from '../js/state.js';
 import { parseReverseGeocode, detectCurrentLocation } from '../js/services/geolocation.js';
 import {
-  satelliteForLongitude, timeSlots, dateSlots, tileUrl, findLatestImageryTime, createCloudLayer,
+  satelliteForLongitude, timeSlots, dateSlots, tileUrl, findLatestImageryTime, findRecentImageryTimes,
+  createCloudLayers, CLOUD_FRAME_COUNT, CLOUD_OPACITY,
   GIBS_OVERLAYS, createGibsOverlayLayer,
 } from '../js/services/satellite.js';
 import { parseAurora, auroraPointsNear } from '../js/services/aurora.js';
@@ -358,25 +359,59 @@ test('findLatestImageryTime throws when no recent frame exists', async () => {
   );
 });
 
-test('createCloudLayer builds an upscaled Leaflet layer for the region', async () => {
-  const captured = {};
-  const L = { tileLayer: (url, opts) => { captured.url = url; captured.opts = opts; return {}; } };
+test('findRecentImageryTimes returns the newest existing frames, oldest first', async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    calls.push({ url, method: opts?.method });
+    // Only the 22:10 and 22:20 frames exist.
+    return { ok: url.includes('T22:10:00Z') || url.includes('T22:20:00Z') };
+  };
+  const times = await findRecentImageryTimes('LAYER', {
+    now: new Date('2026-12-20T22:43:00Z'), fetchFn, count: 3,
+  });
+  assert.deepEqual(times, ['2026-12-20T22:10:00Z', '2026-12-20T22:20:00Z'],
+    'degrades to the frames that exist, in chronological order');
+  assert.equal(calls.length, 9, 'probes maxSlotsBack + count slots in parallel');
+  assert.ok(calls.every((c) => c.method === 'HEAD'), 'probes with HEAD');
+  assert.ok(calls.every((c) => c.url.endsWith('/0/0/0.png')), 'probes the z0 tile');
+});
+
+test('findRecentImageryTimes throws when no recent frame exists', async () => {
+  await assert.rejects(
+    () => findRecentImageryTimes('LAYER', {
+      now: new Date('2026-12-20T22:43:00Z'), fetchFn: async () => ({ ok: false }), count: 3,
+    }),
+    /no recent satellite imagery/,
+  );
+});
+
+test('createCloudLayers builds a chronological frame sequence for the region', async () => {
+  const captured = [];
+  const L = { tileLayer: (url, opts) => { captured.push({ url, opts }); return {}; } };
   const fetchFn = async () => ({ ok: true });
-  const { satellite, time } = await createCloudLayer(L, 151.2, {
+  const { layers, satellite, times } = await createCloudLayers(L, 151.2, {
     now: new Date('2026-12-20T22:43:00Z'), fetchFn,
   });
   assert.equal(satellite.id, 'Himawari');
-  assert.equal(time, '2026-12-20T22:40:00Z');
-  assert.ok(captured.url.includes('Himawari_AHI_Band13_Clean_Infrared'));
-  assert.ok(captured.url.endsWith('/{z}/{y}/{x}.png'), 'Leaflet placeholders in WMTS order');
-  assert.equal(captured.opts.maxNativeZoom, 6);
-  assert.equal(captured.opts.maxZoom, 19);
+  assert.equal(layers.length, CLOUD_FRAME_COUNT);
+  assert.deepEqual(times,
+    ['2026-12-20T22:20:00Z', '2026-12-20T22:30:00Z', '2026-12-20T22:40:00Z'],
+    'latest frame plus the two before it, oldest first');
+  assert.equal(captured.length, layers.length);
+  captured.forEach((c, i) => {
+    assert.ok(c.url.includes('Himawari_AHI_Band13_Clean_Infrared'));
+    assert.ok(c.url.includes(times[i]), `layer ${i} renders frame ${times[i]}`);
+    assert.ok(c.url.endsWith('/{z}/{y}/{x}.png'), 'Leaflet placeholders in WMTS order');
+    assert.equal(c.opts.maxNativeZoom, 6);
+    assert.equal(c.opts.maxZoom, 19);
+    assert.equal(c.opts.opacity, CLOUD_OPACITY);
+  });
 });
 
-test('createCloudLayer rejects regions without satellite coverage', async () => {
+test('createCloudLayers rejects regions without satellite coverage', async () => {
   const L = { tileLayer: () => { throw new Error('must not be called'); } };
   await assert.rejects(
-    () => createCloudLayer(L, -0.1, { fetchFn: async () => ({ ok: true }) }),
+    () => createCloudLayers(L, -0.1, { fetchFn: async () => ({ ok: true }) }),
     /no geostationary satellite coverage/,
   );
 });

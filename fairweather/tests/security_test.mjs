@@ -57,7 +57,7 @@ globalThis.document = {
 // ---- Fake Leaflet (records popup content) ----
 const recorded = { markerPopups: [], circlePopups: [] };
 function fakeLayer(extra = {}) {
-  return { addTo() { return this; }, setZIndex() {}, ...extra };
+  return { addTo() { return this; }, setZIndex() {}, setOpacity() {}, ...extra };
 }
 globalThis.L = {
   map: () => ({ setView() {}, removeLayer() {}, addLayer() {}, invalidateSize() {} }),
