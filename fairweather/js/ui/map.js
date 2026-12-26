@@ -1,7 +1,8 @@
 /**
- * Map tab — Leaflet map with region-aware radar layer, optional infrared
- * cloud overlay (NASA GIBS, satellite picked by longitude), extra GIBS/aurora
- * overlays, natural hazards (USGS + EONET), and alert polygons.
+ * Map tab — Leaflet map with region-aware radar layer, animated infrared
+ * cloud overlay (NASA GIBS, satellite picked by longitude, latest frames
+ * looped oldest → newest to show movement), extra GIBS/aurora overlays,
+ * natural hazards (USGS + EONET), and alert polygons.
  *
  * Radar layer is chosen by the radar registry from the active location's
  * country code (US → IEM NEXRAD, CA → ECCC WMS, elsewhere → RainViewer),
@@ -12,16 +13,21 @@
  */
 
 import { radarProviderFor, registeredRadarProviders, globalRadarFallback } from '../services/radar/registry.js';
-import { createCloudLayer, createGibsOverlayLayer } from '../services/satellite.js';
+import { createCloudLayers, createGibsOverlayLayer, CLOUD_OPACITY } from '../services/satellite.js';
 import { fetchAurora, auroraPointsNear } from '../services/aurora.js';
 import { fetchHazards } from '../services/hazards.js';
 
 const $ = (id) => document.getElementById(id);
 
+/** Dwell time per frame in the cloud movement loop (ms). Exported for tests. */
+export const CLOUD_FRAME_MS = 800;
+
 let map = null;
 let baseLayer = null;
 let radarLayer = null;
-let cloudLayer = null;
+let cloudLayers = []; // one tile layer per frame, oldest first
+let cloudTimer = null;
+let cloudFrameIndex = 0;
 let overlayLayer = null;
 let hazardsLayer = null;
 let alertLayer = null;
@@ -118,21 +124,54 @@ async function refreshRadar(countryCode, signal) {
   }
 }
 
-/** Infrared cloud overlay (NASA GIBS) — satellite picked by longitude. */
+/**
+ * Infrared cloud overlay (NASA GIBS) — satellite picked by longitude.
+ * Loops the latest frames oldest → newest so cloud direction and speed
+ * are visible; hidden frames stay loaded at opacity 0 so every frame is
+ * browser-cached after the first pass.
+ */
 async function refreshClouds(location, signal) {
-  if (cloudLayer) { map.removeLayer(cloudLayer); cloudLayer = null; }
+  stopCloudAnimation();
   if (!cloudsEnabled) { $('clouds-attribution').textContent = ''; return; }
   try {
-    const { layer, satellite, time } = await createCloudLayer(L, location.longitude, { signal });
-    cloudLayer = layer;
-    cloudLayer.addTo(map);
-    cloudLayer.setZIndex(1); // above the base map, below radar
-    $('clouds-attribution').textContent =
-      `Clouds: NASA GIBS ${satellite.id} infrared • frame ${time.slice(11, 16)} UTC`;
+    const { layers, satellite, times } = await createCloudLayers(L, location.longitude, { signal });
+    cloudLayers = layers;
+    for (const layer of cloudLayers) {
+      layer.addTo(map);
+      layer.setZIndex(1); // above the base map, below radar
+    }
+    cloudFrameIndex = 0;
+    showCloudFrame(cloudFrameIndex);
+    if (cloudLayers.length > 1) {
+      cloudTimer = setInterval(() => {
+        cloudFrameIndex = (cloudFrameIndex + 1) % cloudLayers.length;
+        showCloudFrame(cloudFrameIndex);
+      }, CLOUD_FRAME_MS);
+      // Node timer objects carry unref(); browser interval IDs don't.
+      // Unref so tests importing this module directly don't hang on it.
+      cloudTimer.unref?.();
+    }
+    const stamp = (t) => t.slice(11, 16);
+    const latest = stamp(times[times.length - 1]);
+    $('clouds-attribution').textContent = times.length > 1
+      ? `Clouds: NASA GIBS ${satellite.id} infrared • loop ${stamp(times[0])}–${latest} UTC`
+      : `Clouds: NASA GIBS ${satellite.id} infrared • frame ${latest} UTC`;
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     $('clouds-attribution').textContent = `Clouds unavailable: ${err.message}`;
   }
+}
+
+/** Show one cloud frame, hiding the rest. */
+function showCloudFrame(index) {
+  cloudLayers.forEach((layer, i) => layer.setOpacity(i === index ? CLOUD_OPACITY : 0));
+}
+
+/** Stop the loop and remove every cloud frame layer from the map. */
+function stopCloudAnimation() {
+  if (cloudTimer) { clearInterval(cloudTimer); cloudTimer = null; }
+  for (const layer of cloudLayers) map.removeLayer(layer);
+  cloudLayers = [];
 }
 
 /** Extra map overlay: GIBS precipitation/snow tiles or the SWPC aurora oval. */

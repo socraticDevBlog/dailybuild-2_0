@@ -87,9 +87,10 @@ const L = new Proxy(function () {}, {
     if (prop === 'tileLayer') {
       return (url, opts) => {
         const layer = {
-          url, opts, zIndex: null,
+          url, opts, zIndex: null, opacity: opts?.opacity,
           addTo() { return layer; },
           setZIndex(z) { layer.zIndex = z; },
+          setOpacity(o) { layer.opacity = o; },
         };
         tileLayers.push(layer);
         return layer;

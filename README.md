@@ -42,6 +42,16 @@ Go to the project directory
   cd dailybuild-2_0
 ```
 
+Make sure you run the appropriate node version (see file `.nvmrc`)
+
+(recommended) using
+[nvm](https://github.com/nvm-sh/nvm?tab=readme-ov-file#installing-and-updating)
+on local machine:
+
+```bash
+nvm install
+```
+
 Install dependencies
 
 ```bash
